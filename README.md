@@ -1,5 +1,7 @@
 # GoreeCloud Browser
 
+**Browse anywhere, lose nothing.**
+
 A real, everyday web browser for Android and Linux. It shows what each page does, never loses your tabs, and keeps the parts of your life apart.
 
 It is free and open source. There are no ads, trackers, paid features or built-in AI, and browsing never needs an account.
@@ -50,6 +52,6 @@ Browser needs no server. If you use sync, search or other services with it, they
 | Document control | Value |
 | --- | --- |
 | Status | Planning |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-23T15:27:18-06:00 |
+| Last edited | 2026-12-23T16:12:40-06:00 |
