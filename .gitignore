@@ -1,0 +1,8 @@
+build/
+.gradle/
+*.apk
+*.aab
+*.jks
+*.keystore
+local.properties
+__pycache__/
