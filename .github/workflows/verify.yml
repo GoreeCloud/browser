@@ -117,12 +117,11 @@ jobs:
       - run: |
           cmake -S linux -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/Qt/6.12.1/gcc_64"
           cmake --build build
-      - name: Without its permission file, a page never opens unprotected
+      - name: Where the system blocks the sandbox, no website opens
         run: |
           mkdir -p out
-          cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns
-          xvfb-run -a -s "-screen 0 1280x900x24" python3 -u linux/tests/linux_proof.py --app build/browser-proof --only sandbox --out out/no-permission.json | tee out/no-permission.txt || true
-          grep -qE "PASS The page sandbox is on|No usable sandbox" out/no-permission.txt
+          test "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1
+          xvfb-run -a -s "-screen 0 1280x900x24" python3 -u linux/tests/linux_proof.py --app build/browser-proof --only refusal --out out/refusal.json
       - name: Run the engine proof
         run: |
           sed "s|@ENGINE@|$HOME/Qt/6.12.1/gcc_64/libexec/QtWebEngineProcess|" linux/packaging/apparmor | sudo tee /etc/apparmor.d/goreecloud-browser-engine

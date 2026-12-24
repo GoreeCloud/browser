@@ -1,5 +1,5 @@
 # Lets the engine build its page sandbox on systems that restrict user namespaces, such as Ubuntu 24.04.
-# Without this file the browser refuses to start there. It never starts without the sandbox.
+# Without this file the engine runs there with half its sandbox and says nothing. Browser checks, and opens no website.
 abi <abi/4.0>,
 include <tunables/global>
 

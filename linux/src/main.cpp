@@ -23,6 +23,19 @@ class Control : public QObject {
 public:
     QJsonObject options;
 
+    // Is this page process really locked in? The engine does not say so when it is only half protected.
+    // It needs its own view of the system's processes (NSpid) and a filter on system calls (Seccomp).
+    Q_INVOKABLE bool sandboxed(qint64 pid) {
+        QFile file(QStringLiteral("/proc/%1/status").arg(pid));
+        if (pid <= 0 || !file.open(QIODevice::ReadOnly)) return false;
+        bool filtered = false, apart = false;
+        for (const QByteArray &line : file.readAll().split('\n')) {
+            if (line.startsWith("Seccomp:")) filtered = line.mid(8).trimmed() == "2";
+            if (line.startsWith("NSpid:")) apart = line.mid(6).simplified().split(' ').size() > 1;
+        }
+        return filtered && apart;
+    }
+
     // The engine's own record of a tab: its history, scroll position and typed text.
     Q_INVOKABLE bool saveTab(QWebEngineHistory *history, const QString &path) {
         QFile file(path);

@@ -11,6 +11,23 @@ Window {
 
     property int selected: -1
     property var tabs: []
+    // No website opens until a blank page has proved that the sandbox is on.
+    property bool checked: false
+    property bool safe: false
+    property var waiting: []
+
+    WebEngineView {
+        id: probe
+        visible: false
+        url: "about:blank"
+        onLoadingChanged: info => {
+            if (root.checked || info.status === WebEngineView.LoadStartedStatus) return
+            root.safe = control.sandboxed(probe.renderProcessPid)
+            root.checked = true
+            root.waiting.forEach(start => start())
+            root.waiting = []
+        }
+    }
 
     WebEngineProfilePrototype {
         id: space
@@ -52,6 +69,16 @@ Window {
         if (tabs[index]) tabs[index].forceActiveFocus()
     }
 
+    function load(tab, order) {
+        const start = () => {
+            if (!safe) tab.problem = "The page sandbox is off"
+            else if (order.restore) control.restoreTab(tab.history, order.restore)
+            else tab.url = order.url
+        }
+        if (checked) start()
+        else waiting.push(start)
+    }
+
     function obey(order) {
         const tab = tabs[order.index ?? selected]
         let done = true
@@ -59,8 +86,7 @@ Window {
         case "open":
             tabs.push(page.createObject(root.contentItem))
             show(tabs.length - 1)
-            if (order.restore) done = control.restoreTab(tabs[selected].history, order.restore)
-            else tabs[selected].url = order.url
+            load(tabs[selected], order)
             break
         case "select": show(order.index); break
         case "freeze": tab.lifecycleState = WebEngineView.LifecycleState.Discarded; break

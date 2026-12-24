@@ -115,6 +115,17 @@ def sandbox():
     b.close()
 
 
+def refusal():
+    """On a system that blocks the sandbox, no website may open at all."""
+    b = Browser("refused")
+    began = time.time()
+    b.obey(do="open", url=f"http://127.0.0.1:{net.WEB}/page/1")
+    tab = b.settle()
+    time.sleep(3)
+    check("Without a full sandbox, no website opens", tab["problem"] == "The page sandbox is off" and not net.entries(began), tab)
+    b.close()
+
+
 def leak_page(space, proxy, via, **options):
     name = f"{space}.{net.ZONE}"
     b = Browser(space, proxy=proxy, testWorkerOrigins=f"http://page-{name}", **options)
@@ -297,6 +308,8 @@ def main():
               "tabs": lambda: ten_tabs([f"http://127.0.0.1:{net.WEB}/page/{i}" for i in range(1, 11)], "ten simple tabs")}
     if args.pages:
         steps["pages"] = lambda: ten_tabs([l.strip() for l in open(args.pages) if l.strip()], "ten real pages")
+    if args.only == "refusal":
+        steps = {"refusal": refusal}
     for name, step in steps.items():
         if args.only and name not in args.only.split(","):
             continue
