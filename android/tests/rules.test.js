@@ -56,3 +56,16 @@ test("a background worker is blocked when two Spaces opened its site, or none di
   assert.deepEqual(r.connection(worker), blocked);
   assert.deepEqual(r.connection({ tabId: -1, url: "https://api.test/" }), blocked);
 });
+
+test("a proxy sign-in goes only to the Space's own proxy, and only once", () => {
+  const r = ready();
+  const ask = { isProxy: true, requestId: "7", tabId: 2, url: "http://a.test/", challenger: { host: "proxy.test", port: 8101 } };
+  assert.equal(r.signIn({ ...ask, isProxy: false }), null);
+  assert.equal(r.signIn({ ...ask, challenger: { host: "evil.test", port: 8101 } }), null);
+  assert.equal(r.signIn({ ...ask, tabId: 1 }), null);
+  assert.equal(r.signIn({ ...ask, tabId: 9 }), null);
+  assert.deepEqual(r.signIn(ask), { username: "me", password: word });
+  assert.equal(r.signIn(ask), null);
+  r.finished(ask);
+  assert.deepEqual(r.signIn(ask), { username: "me", password: word });
+});

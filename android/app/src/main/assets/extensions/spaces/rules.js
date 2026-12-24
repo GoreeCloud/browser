@@ -6,6 +6,7 @@ class SpaceRules {
     this.spaces = null; // name -> proxy settings, or null for a direct connection
     this.tabs = new Map(); // engine tab number -> Space
     this.sites = new Map(); // site -> the Spaces that have opened it
+    this.asked = new Set(); // requests that have already been given a sign-in
   }
   setSpaces(spaces) { this.spaces = spaces; }
   bind(tab, space) {
@@ -47,6 +48,16 @@ class SpaceRules {
     }
     return out;
   }
+  signIn(details) {
+    // A sign-in goes only to the Space's own proxy, and once per request: a second question means it was wrong.
+    const space = this.spaceFor(details);
+    const proxy = space === null ? null : this.spaces[space];
+    if (!details.isProxy || !proxy || !proxy.username || this.asked.has(details.requestId)) return null;
+    if (details.challenger.host !== proxy.host || details.challenger.port !== proxy.port) return null;
+    this.asked.add(details.requestId);
+    return { username: proxy.username, password: proxy.password };
+  }
+  finished(details) { this.asked.delete(details.requestId); }
   static site(url) {
     try { const u = new URL(url); return /^(https?|wss?):$/.test(u.protocol) ? u.host : null; } catch { return null; }
   }

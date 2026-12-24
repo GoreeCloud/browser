@@ -94,23 +94,24 @@ def memory(browser):
 def sandbox():
     b = Browser("personal")
     b.obey(do="open", url=f"http://127.0.0.1:{net.WEB}/page/1")
-    b.settle()
+    tab = b.settle()
     rows = []
-    for pid in b.family():
-        command = read(pid, "cmdline")
-        if "--type=renderer" in command:
-            status = read(pid, "status")
-            here = os.readlink("/proc/self/ns/user")
-            try:
-                there = os.readlink(f"/proc/{pid}/ns/user")
-            except OSError:
-                there = "hidden"
-            rows.append({"seccomp": re.search(r"Seccomp:\s+(\d)", status)[1], "no_new_privs": re.search(r"NoNewPrivs:\s+(\d)", status)[1],
-                         "own_namespace": there != here, "off": "--no-sandbox" in command, "pids": re.search(r"NSpid:\s+(.*)", status)[1].split()})
+    for pid in sorted(b.family() | {tab["pid"]}):
+        command, status = read(pid, "cmdline"), read(pid, "status")
+        kind = re.search(r"--type=(\S+)", command)
+        try:
+            own = os.readlink(f"/proc/{pid}/ns/user") != os.readlink("/proc/self/ns/user")
+        except OSError as error:
+            own = error.strerror
+        rows.append({"kind": "page" if pid == tab["pid"] else kind[1] if kind else command[-60:] or "unreadable",
+                     "seccomp": (re.findall(r"Seccomp:\s+(\d)", status) or ["?"])[0], "own_namespace": own,
+                     "depth": len((re.findall(r"NSpid:\s+(.*)", status) or [""])[0].split()), "off": "--no-sandbox" in command})
     facts["sandbox"] = rows
-    check("A page opens", b.obey(do="status")["tabs"][0]["title"] == "Page 1")
+    facts["engine said"] = (work / "personal.log").read_text()[-1500:]
+    check("A page opens", tab["title"] == "Page 1", tab)
+    pages = [r for r in rows if r["kind"] in ("page", "renderer")]
     check("The page sandbox is on for every page process",
-          rows and all(r["seccomp"] == "2" and r["own_namespace"] and not r["off"] for r in rows), rows)
+          pages and all(r["seccomp"] == "2" and r["own_namespace"] and r["depth"] > 1 and not r["off"] for r in pages), rows)
     b.close()
 
 
