@@ -10,7 +10,7 @@ val revision = providers.exec { commandLine("git", "rev-parse", "--short=10", "H
 
 android {
     namespace = "com.goreecloud.browser"
-    compileSdk { version = release(37) { minorApiLevel = 1 } }
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = "com.goreecloud.browser"
         minSdk = 28
