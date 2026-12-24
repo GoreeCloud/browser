@@ -164,10 +164,13 @@ def spaces():
     check("When the proxy is off, the page fails instead of going direct",
           tab["problem"] and not [e for e in net.entries(began) if "down" in str(e["host"])], tab["problem"])
     b.close()
+    began = time.time()
     b, mine, asked, udp = leak_page("control", None, "direct")
     b.obey(do="open", url=f"http://127.0.0.1:{net.WEB}/leak?s=control&stun=127.0.0.1:{net.STUN}")
     b.settle()
     time.sleep(8)
+    direct = len([e for e in net.entries(began) if e["via"] == "udp"])
+    check("Control: the recorder does see WebRTC when it is direct", direct, direct)
     b.close()
 
 

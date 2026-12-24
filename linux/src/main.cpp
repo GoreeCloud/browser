@@ -15,6 +15,7 @@
 #include <QtWebEngineQuick/qtwebenginequickglobal.h>
 #include <iostream>
 #include <string>
+#include <unistd.h>
 
 class Control : public QObject {
     Q_OBJECT
@@ -40,9 +41,10 @@ public:
     }
 };
 
+// Reads one line and nothing past it, so the next order still wakes the event loop.
 static QJsonObject readLine() {
     std::string line;
-    if (!std::getline(std::cin, line)) return {};
+    for (char c; ::read(0, &c, 1) == 1 && c != '\n';) line += c;
     return QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
 }
 
