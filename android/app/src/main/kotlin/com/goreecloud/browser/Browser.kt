@@ -7,9 +7,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.AtomicFile
+import androidx.annotation.OptIn
 import org.json.JSONArray
 import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoPreferenceController
 import org.mozilla.geckoview.GeckoPreferenceController.PREF_BRANCH_USER
 import org.mozilla.geckoview.GeckoPreferenceController.SetGeckoPreference
@@ -84,6 +86,7 @@ class Browser private constructor(private val context: Context) {
     }
 
     /** With no rule, a request goes to a dead address. Spaces then open only their own connection. */
+    @OptIn(ExperimentalGeckoViewApi::class) // Mozilla may change this call. A failure keeps every page closed.
     private fun guard() {
         fun <T> ask(result: GeckoResult<T>, then: (T?) -> Unit) =
             result.accept({ then(it) }, { problem("engine", it); then(null) })

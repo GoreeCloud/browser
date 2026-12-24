@@ -2,7 +2,7 @@
 import base64, hashlib, json, secrets, socket, socketserver, struct, threading, time
 from urllib.parse import parse_qs, urlsplit
 
-WEB, HTTP_PROXY, SOCKS_PROXY, STUN = 8000, 8101, 8102, 3478
+WEB, HTTP_PROXY, SOCKS_PROXY, PLAIN_SOCKS, STUN = 8000, 8101, 8102, 8103, 3478
 # Made up afresh for every run.
 SIGN_IN = {"http": ("worker", secrets.token_hex(8)), "socks": ("traveller", secrets.token_hex(8))}
 ZONE = "browser-proof.test"
@@ -39,10 +39,21 @@ try {
 } catch {}
 </script>"""
 FORM = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>form</title>
-<style>input,textarea{display:block;width:95%%;height:90px;font-size:24px;margin:8px}</style>
+<style>input,textarea{display:block;width:95%;height:90px;font-size:24px;margin:8px}</style>
 <form autocomplete=on><input id=name name=name><input id=secret name=secret type=password><textarea id=story name=story></textarea></form>
 <script>setInterval(() => fetch("/report?" + new URLSearchParams({name: document.getElementById("name").value,
  secret: document.getElementById("secret").value.length, story: document.getElementById("story").value, at: document.activeElement.id})), 700)</script>"""
+
+
+MEDIA = """<!doctype html><meta charset=utf-8><title>media</title><script>(async () => {
+const out = {}, type = (n, t) => out[n] = window.MediaSource && MediaSource.isTypeSupported(t);
+type("h264", 'video/mp4; codecs="avc1.42E01E"'); type("aac", 'audio/mp4; codecs="mp4a.40.2"'); type("vp9", 'video/webm; codecs="vp9"');
+type("av1", 'video/mp4; codecs="av01.0.05M.08"'); type("opus", 'audio/webm; codecs="opus"'); type("hevc", 'video/mp4; codecs="hvc1.1.6.L93.B0"');
+for (const [n, k] of [["paid_video", "com.widevine.alpha"], ["clear_key", "org.w3.clearkey"]]) {
+  try { await navigator.requestMediaKeySystemAccess(k, [{initDataTypes: ["cenc"], videoCapabilities: [{contentType: 'video/webm; codecs="vp9"'}]}]); out[n] = true; }
+  catch (e) { out[n] = String(e.name); }
+}
+out.agent = navigator.userAgent; fetch("/media-report?" + new URLSearchParams(out)); })()</script>"""
 
 
 def web(rfile, sock, via, user=None):
@@ -78,7 +89,9 @@ def web(rfile, sock, via, user=None):
         if url.path == "/leak":
             text = LEAK % {"s": s, "z": ZONE, "stun": q["stun"]}
         elif url.path == "/form":
-            text = FORM.replace("%%", "%")
+            text = FORM
+        elif url.path == "/media":
+            text = MEDIA
         elif url.path.startswith("/page/"):
             n = url.path[6:]
             text = f"<!doctype html><title>Page {n}</title><h1>Page {n}</h1>" + "<p>Some text to lay out. " * 400
@@ -90,26 +103,28 @@ def web(rfile, sock, via, user=None):
                       "Access-Control-Allow-Origin: *\r\nCache-Control: no-store\r\n\r\n").encode() + data)
 
 
-def socks(rfile, sock):
+def socks(rfile, sock, via="socks", signed=True):
     version, count = rfile.read(2)
     methods = rfile.read(count)
-    if 2 not in methods:
-        note(via="socks", host="?", refused=True)
+    if (2 if signed else 0) not in methods:
+        note(via=via, host="?", refused=True)
         return sock.sendall(b"\x05\xff")
-    sock.sendall(b"\x05\x02")
-    rfile.read(1)
-    user = rfile.read(rfile.read(1)[0]).decode()
-    password = rfile.read(rfile.read(1)[0]).decode()
-    if (user, password) != SIGN_IN["socks"]:
-        note(via="socks", host="?", refused=True)
-        return sock.sendall(b"\x01\x01")
-    sock.sendall(b"\x01\x00")
+    user = "nobody"
+    sock.sendall(b"\x05\x02" if signed else b"\x05\x00")
+    if signed:
+        rfile.read(1)
+        user = rfile.read(rfile.read(1)[0]).decode()
+        given = rfile.read(rfile.read(1)[0]).decode()
+        if (user, given) != SIGN_IN["socks"]:
+            note(via=via, host="?", refused=True)
+            return sock.sendall(b"\x01\x01")
+        sock.sendall(b"\x01\x00")
     _, _, _, kind = rfile.read(4)
     host = rfile.read(rfile.read(1)[0]).decode() if kind == 3 else socket.inet_ntoa(rfile.read(4)) if kind == 1 else rfile.read(16).hex()
     struct.unpack(">H", rfile.read(2))
-    note(via="socks", host=host, path="CONNECT", by_name=kind == 3)
+    note(via=via, host=host, path="CONNECT", by_name=kind == 3)
     sock.sendall(b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00")
-    web(rfile, sock, "socks", user)
+    web(rfile, sock, via, user)
 
 
 class Listener(socketserver.ThreadingTCPServer):
@@ -140,7 +155,8 @@ def start():
     threading.Thread(target=stun, daemon=True).start()
     return {"web": Listener(WEB, lambda r, c: web(r, c, "direct")),
             "http": Listener(HTTP_PROXY, lambda r, c: web(r, c, "http")),
-            "socks": Listener(SOCKS_PROXY, socks)}
+            "socks": Listener(SOCKS_PROXY, socks),
+            "plain-socks": Listener(PLAIN_SOCKS, lambda r, c: socks(r, c, "plain-socks", signed=False))}
 
 
 if __name__ == "__main__":

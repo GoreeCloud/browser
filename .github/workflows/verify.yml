@@ -100,3 +100,40 @@ jobs:
           name: proof-results
           path: out
           retention-days: 7
+
+  linux-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb openbox xdotool tcpdump p7zip-full ninja-build libgl-dev libegl1 \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libnss3 libasound2t64 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1
+      - run: bash linux/get-engine.sh "$HOME/Qt"
+      - run: |
+          cmake -S linux -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/Qt/6.12.1/gcc_64"
+          cmake --build build
+      - name: Without its permission file, it refuses to start instead of dropping the sandbox
+        run: |
+          cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if echo '{"space":"none","data":"/tmp/none"}' | QT_QPA_PLATFORM=offscreen timeout 20 build/browser-proof 2> refused.txt; then echo "It started"; fi
+          grep -iE "sandbox|namespace" refused.txt
+          ! pgrep -f "no-sandbox"
+      - name: Run the engine proof
+        run: |
+          sed "s|@ENGINE@|$HOME/Qt/6.12.1/gcc_64/libexec/QtWebEngineProcess|" linux/packaging/apparmor | sudo tee /etc/apparmor.d/goreecloud-browser-engine
+          sudo apparmor_parser -r /etc/apparmor.d/goreecloud-browser-engine
+          mkdir -p out
+          xvfb-run -a -s "-screen 0 1280x900x24" bash -c 'openbox & sleep 1; python3 -u linux/tests/linux_proof.py --app build/browser-proof --capture --out out/linux-proof.json'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: linux-proof-results
+          path: |
+            out
+            refused.txt
+          retention-days: 7

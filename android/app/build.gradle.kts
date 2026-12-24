@@ -39,5 +39,6 @@ android {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
     implementation("org.mozilla.geckoview:geckoview:$engineVersion")
+    implementation("androidx.annotation:annotation-experimental:1.6.0")
     testImplementation("junit:junit:4.13.2")
 }

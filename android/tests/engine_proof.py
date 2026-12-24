@@ -5,7 +5,8 @@ On an emulator it also records every packet that leaves, so a leak has nowhere t
 On a phone over USB it checks everything that needs no root:
   python3 engine_proof.py --serial SERIAL --phone --pages pages.txt
 """
-import argparse, base64, json, re, secrets, struct, subprocess, sys, time
+import argparse, base64, json, pathlib, re, secrets, struct, subprocess, sys, time
+sys.path.insert(0, str(pathlib.Path(__file__).parents[2] / "tests"))
 import proof_net as net
 
 PACKAGE = "com.goreecloud.browser.proof"
