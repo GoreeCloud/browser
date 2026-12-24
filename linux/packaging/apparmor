@@ -3,7 +3,8 @@
 abi <abi/4.0>,
 include <tunables/global>
 
-profile goreecloud-browser-engine @ENGINE@ flags=(unconfined) {
+# Both programs need it: Browser builds the sandbox, and the engine starts inside it.
+profile goreecloud-browser {@APP@,@ENGINE@} flags=(unconfined) {
   userns,
-  include if exists <local/goreecloud-browser-engine>
+  include if exists <local/goreecloud-browser>
 }

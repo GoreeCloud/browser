@@ -96,7 +96,7 @@ def memory():
 
 
 def packets(path):
-    """Yields (ip protocol, source port, target address, target port, payload) for IPv4 packets."""
+    """Yields (ip protocol, source port, target address, target port, payload) for every packet."""
     data = open(path, "rb").read()
     order = "<" if data[:4] in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1") else ">"
     link = struct.unpack(order + "I", data[20:24])[0]
@@ -105,11 +105,15 @@ def packets(path):
         size = struct.unpack(order + "I", data[at + 8:at + 12])[0]
         frame, at = data[at + 16:at + 16 + size], at + 16 + size
         ip = frame[{1: 14, 113: 16, 276: 20}.get(link, 0):]
-        if len(ip) < 20 or ip[0] >> 4 != 4:
+        if len(ip) >= 40 and ip[0] >> 4 == 6:
+            kind, target, body = ip[6], ip[24:40].hex(), ip[40:]
+        elif len(ip) >= 20 and ip[0] >> 4 == 4:
+            kind, target, body = ip[9], ".".join(map(str, ip[16:20])), ip[(ip[0] & 15) * 4:]
+        else:
             continue
-        body = ip[(ip[0] & 15) * 4:]
-        if ip[9] in (6, 17) and len(body) >= 8:
-            yield ip[9], *struct.unpack(">H", body[:2]), ".".join(map(str, ip[16:20])), *struct.unpack(">H", body[2:4]), body[8 if ip[9] == 17 else (body[12] >> 4) * 4 if len(body) > 12 else 20:]
+        if kind in (6, 17) and len(body) >= 8:
+            start = 8 if kind == 17 else (body[12] >> 4) * 4 if len(body) > 12 else 20
+            yield kind, *struct.unpack(">H", body[:2]), target, *struct.unpack(">H", body[2:4]), body[start:]
 
 
 def looked_up(*names):
@@ -137,7 +141,9 @@ def spaces(home):
     http_user, socks_user = net.SIGN_IN["http"], net.SIGN_IN["socks"]
     where = {"personal": None,
              "work": {"type": "http", "host": home, "port": net.HTTP_PROXY, "username": http_user[0], "password": http_user[1]},
-             "travel": {"type": "socks", "host": home, "port": net.SOCKS_PROXY, "username": socks_user[0], "password": socks_user[1]}}
+             "travel": {"type": "socks", "host": home, "port": net.SOCKS_PROXY, "username": socks_user[0], "password": socks_user[1]},
+             # Nothing has ever listened here.
+             "down": {"type": "http", "host": home, "port": 8109}}
     status, _ = restart(clear_tabs=True, spaces=where, testWorkers=True)
     check("Every guard is set before a page opens", status["guards"] and all(v is True for v in status["guards"].values()), status["guards"])
     began = time.time()
@@ -170,8 +176,11 @@ def spaces(home):
     check("Control: the direct Space connects directly", any(e["via"] == "direct" for e in net.entries(began)))
     facts["control udp"] = len([e for e in net.entries(began) if e["via"] == "udp"])
     check("Control: the recorder does see WebRTC when it is direct", facts["control udp"] > 0, facts["control udp"])
+
+
+def recorded():
     if args.capture:
-        names = [f"{n}-{s}.{net.ZONE}" for s in ("work", "travel", "bothwork", "bothtravel") for n in
+        names = [f"{n}-{s}.{net.ZONE}" for s in ("work", "travel", "bothwork", "bothtravel", "down") for n in
                  ("page", "img", "fetch", "frame", "socket", "worker", "shared", "service", "beacon", "prefetch", "preconnect", "nextpage", "icon", "stun")]
         control_names = [f"{n}-control.{net.ZONE}" for n in ("img", "fetch", "frame", "socket", "worker", "prefetch", "stun")]
         time.sleep(2)
@@ -184,17 +193,14 @@ def spaces(home):
         check("No other packet carries a proxied Space's names", not stray, stray[:5])
 
 
-def proxy_down(servers, home):
-    control("select", index=0)
-    servers["http"].stop()
+def proxy_down():
     began = time.time()
-    control("open", url=f"http://down-work.{net.ZONE}/page/down", space="work")
+    control("open", url=f"http://page-down.{net.ZONE}/page/down", space="down")
     status = settled()
     time.sleep(5)
-    came = [e for e in net.entries(began) if "down-work" in str(e["host"])]
-    check("When the proxy is off, the page fails instead of going direct", not came and status and status["tabs"][status["selected"]]["problem"],
-          status and status["tabs"][status["selected"]]["problem"])
-    servers["http"] = net.Listener(net.HTTP_PROXY, lambda r, c: net.web(r, c, "http"))
+    came = [e for e in net.entries(began) if "-down." in str(e["host"])]
+    problem = status and status["tabs"][status["selected"]]["problem"]
+    check("When the proxy is off, the page fails instead of going direct", not came and problem, (problem, came))
 
 
 def dns():
@@ -310,7 +316,7 @@ def main():
     p.add_argument("--out", default="proof.json")
     p.add_argument("--shots")
     args = p.parse_args()
-    servers = net.start()
+    net.start()
     home = "127.0.0.1" if args.phone else "10.0.2.2"
     if args.phone:
         for port in (net.WEB, net.HTTP_PROXY, net.SOCKS_PROXY):
@@ -321,8 +327,11 @@ def main():
     real = [l.strip() for l in open(args.pages) if l.strip()] if args.pages else None
     steps = [("start", lambda: restart(clear_tabs=True, spaces={"personal": None}))]
     if args.capture:
+        # The emulator records its mobile connection, not its Wi-Fi.
+        shell("svc wifi disable; svc data enable; settings put global private_dns_mode off")
+        time.sleep(15)
         steps.append(("dns", dns))
-    steps += [("spaces", lambda: spaces(home)), ("proxy down", lambda: proxy_down(servers, home)), ("typed text", lambda: typed_text(home)),
+    steps += [("spaces", lambda: spaces(home)), ("proxy down", proxy_down), ("recorded names", recorded), ("typed text", lambda: typed_text(home)),
               ("simple tabs", lambda: ten_tabs(simple, "ten simple tabs"))]
     if real:
         steps += [("real tabs", lambda: ten_tabs(real, "ten real pages")),
