@@ -38,7 +38,7 @@ jobs:
       - run: sdkmanager --install "platforms;android-37.1" "build-tools;36.0.0"
       - run: node --test android/tests/rules.test.js
       - working-directory: android
-        run: gradle --no-daemon :app:testProofUnitTest :app:assembleProof :app:lintProof
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleProof :app:lintProof
       - name: Check the package
         working-directory: android
         run: |
