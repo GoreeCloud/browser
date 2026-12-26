@@ -1,0 +1,2 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:minWidth="250dp" android:minHeight="110dp" android:targetCellWidth="4" android:targetCellHeight="2" android:minResizeWidth="180dp" android:resizeMode="horizontal|vertical"
+    android:description="@string/widget_trail_about" android:initialLayout="@layout/widget_trail" android:previewLayout="@layout/widget_trail" android:updatePeriodMillis="21600000" android:widgetCategory="home_screen" />

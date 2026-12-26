@@ -1,1 +1,9 @@
-<resources><string name="app_name">Browser</string></resources>
+<resources>
+    <string name="app_name">Browser</string>
+    <string name="widget_search">Search or type an address</string>
+    <string name="widget_private">New private tab</string>
+    <string name="widget_search_about">Search, or open a private tab</string>
+    <string name="widget_trail">Pick up here</string>
+    <string name="widget_rewind">Open Rewind</string>
+    <string name="widget_trail_about">The last page you were on today</string>
+</resources>

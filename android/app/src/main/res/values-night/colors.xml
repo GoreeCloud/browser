@@ -1,0 +1,7 @@
+<resources>
+    <color name="widget_field">#13294B</color>
+    <color name="widget_text">#FFFFFF</color>
+    <color name="widget_soft">#C9DBF5</color>
+    <color name="widget_chip">#1D3C6B</color>
+    <color name="widget_card">#102647</color>
+</resources>

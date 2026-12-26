@@ -2,18 +2,34 @@ package com.goreecloud.browser
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Base64
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.TextView
+import com.goreecloud.browser.core.Bookmark
+import com.goreecloud.browser.core.DAY
+import com.goreecloud.browser.core.Moment
+import com.goreecloud.browser.core.SavedPage
+import com.goreecloud.browser.core.Visit
+import com.goreecloud.browser.data.LookChoice
+import com.goreecloud.browser.engine.Browser
+import com.goreecloud.browser.engine.Download
+import com.goreecloud.browser.engine.Tab
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Lets the test script drive the proof build over USB. Not in any other build. */
+/** Lets the test scripts drive the proof build over USB. Not in any other build. */
 class ProofControls : ContentProvider() {
     override fun onCreate() = true
 
@@ -34,24 +50,82 @@ class ProofControls : ContentProvider() {
     private fun run(method: String, input: JSONObject): JSONObject {
         val app = requireNotNull(context)
         if (method == "options") { Options.write(app, input); return JSONObject().put("saved", true) }
+        if (method == "widget") return widget(input.getString("name"), input.getBoolean("night"), input.optString("stop"), input.optString("more"))
         val browser = Browser.get(app)
         when (method) {
             "status" -> Unit
-            "open" -> browser.open(input.getString("url"), input.optString("space", Options.HOME), input.optBoolean("select", true))
+            "open" -> {
+                browser.open(input.getString("url"), input.optString("space", Options.HOME), input.optBoolean("select", true))
+                browser.tabs.filter { it.url.isEmpty() }.let(browser::close)
+            }
             "select" -> browser.select(input.getInt("index"))
             "close" -> browser.close(input.getInt("index"))
             "flush" -> browser.flush()
+            "settings" -> browser.settings.run {
+                if (input.has("ready")) ready = input.getBoolean("ready")
+                if (input.has("tip")) tip = input.getInt("tip")
+                if (input.has("widgetNames")) widgetNames = input.getBoolean("widgetNames")
+                if (input.has("privateScreenshots")) privateScreenshots = input.getBoolean("privateScreenshots")
+                if (input.has("look")) { look = LookChoice.valueOf(input.getString("look")); browser.apply() }
+            }
+            "sample" -> sample(browser)
             else -> error("Unknown control")
         }
         return JSONObject()
             .put("version", BuildConfig.VERSION_NAME).put("revision", BuildConfig.REVISION).put("engine", BuildConfig.ENGINE)
             .put("options", browser.options.toString()).put("ready", browser.ready).put("guards", browser.guards)
             .put("uptime", SystemClock.elapsedRealtime() - browser.created).put("selected", browser.selected)
+            .put("setup", browser.settings.ready).put("tip", browser.settings.tip).put("visits", browser.visits.size).put("moments", browser.moments.size)
+            .put("bookmarks", browser.bookmarks.size).put("downloads", JSONArray(browser.downloads.list.map { JSONObject().put("name", it.name).put("state", it.state.name).put("done", it.done).put("total", it.total) }))
             .put("tabs", JSONArray(browser.tabs.map {
                 JSONObject().put("space", it.space).put("url", it.url).put("title", it.title).put("live", it.session != null)
-                    .put("placed", it.placed).put("loading", it.loading).put("secure", it.secure)
-                    .put("problem", it.problem ?: "").put("history", it.state?.size ?: 0)
+                    .put("placed", it.placed).put("loading", it.loading).put("secure", it.secure).put("private", it.private)
+                    .put("problem", it.problem?.let { p -> "${p.title} ${p.detail}" } ?: "").put("history", it.live?.size ?: 0).put("form", it.form)
+                    .put("blocked", it.blocked.size)
             }))
+    }
+
+    /** The same made-up pages as the approved drawings, so the two can be compared. */
+    private fun sample(browser: Browser) {
+        val now = System.currentTimeMillis()
+        val pages = listOf(
+            SavedPage("s1", "Twelve books for a long winter", "https://longwinter.example/books"), SavedPage("s2", "Overnight bread, slow method", "https://bread.example/overnight"),
+            SavedPage("s3", "Winter bird count, how to join", "https://birdcount.example/join", form = true), SavedPage("s4", "Bus 14 times", "https://citybus.example/14"),
+            SavedPage("s5", "Trail map, Cedar Loop", "https://cedartrails.example/loop"), SavedPage("s6", "Low winter sun, camera settings", "https://slowlight.example/sun"),
+        )
+        browser.tabs.clear()
+        pages.forEach { p -> browser.tabs.add(Tab(p.tab, false).apply { url = p.url; title = p.title; form = p.form }) }
+        browser.selected = 0
+        fun ago(minutes: Int) = now - minutes * 1_000L
+        browser.visits = listOf(Visit(ago(1), pages[0].title, pages[0].url), Visit(ago(20), pages[4].title, pages[4].url), Visit(ago(40), pages[1].title, pages[1].url), Visit(ago(60), pages[3].title, pages[3].url))
+        browser.moments = listOf(
+            Moment(ago(1), false, "s1", pages), Moment(ago(9), false, "s3", pages.drop(1)), Moment(ago(20), false, "s2", pages.drop(2) + pages[1]), Moment(ago(40), true, "s4", pages.take(3)),
+        ) + (1..6).map { Moment(now - DAY - it * 60_000L, false, "s2", pages) }
+        browser.bookmarks.clear()
+        fun mark(title: String, url: String, folder: String = "") = browser.bookmarks.add(Bookmark("b${browser.bookmarks.size}", title, url, folder, now))
+        repeat(14) { mark("Recipe ${it + 1}", "https://bread.example/$it", "Recipes") }
+        repeat(9) { mark("Family ${it + 1}", "https://family.example/$it", "Family") }
+        mark("Winter bird count", "https://birdcount.example/"); mark("Bus 14 times", "https://citybus.example/14"); mark("Cedar Loop", "https://cedartrails.example/loop")
+        browser.downloads.list.clear()
+        fun file(name: String, at: Download.Is, got: Long, all: Long) = browser.downloads.list.add(Download(name, name, "https://cedartrails.example/$name", null, false, now).apply { state = at; done = got; total = all; if (at == Download.Is.Running) perSecond = got / 20 })
+        file("Cedar Loop trail map.pdf", Download.Is.Running, 6_200_000, 10_000_000); file("Winter reading list.pdf", Download.Is.Done, 2_000_000, 2_000_000)
+        file("Bird count form.docx", Download.Is.Stopped, 4_000_000, 9_000_000); file("free-player.apk", Download.Is.Done, 31_000_000, 31_000_000)
+    }
+
+    /** Draws a widget the way the home screen would, by day or by night. */
+    private fun widget(name: String, night: Boolean, stop: String, more: String): JSONObject {
+        val app = requireNotNull(context)
+        val look = Configuration(app.resources.configuration).apply { uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO }
+        val place = app.createConfigurationContext(look).apply { setTheme(android.R.style.Theme_DeviceDefault) }
+        val density = app.resources.displayMetrics.density
+        val view = LayoutInflater.from(place).inflate(if (name == "search") R.layout.widget_search else R.layout.widget_trail, null)
+        if (stop.isNotEmpty()) { view.findViewById<TextView>(R.id.stop).text = stop; view.findViewById<TextView>(R.id.more).text = more }
+        val width = (358 * density).toInt(); val height = ((if (name == "search") 72 else 196) * density).toInt()
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, width, height)
+        val picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(picture))
+        return JSONObject().put("png", Base64.encodeToString(ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(), Base64.NO_WRAP))
     }
 
     override fun query(uri: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = null

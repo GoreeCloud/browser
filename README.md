@@ -6,7 +6,7 @@ A real, everyday web browser for Android and Linux. It shows what each page does
 
 It is free and open source. There are no ads, trackers, paid features or built-in AI, and browsing never needs an account.
 
-> **Milestone 0: proving both web engines.** The code here is a test that shows a page and nothing else. There is no app to install and no release. [Results so far](docs/MILESTONE-0.md).
+> **Android 0.1 is being tested.** It is the first version with a real interface. There is no release to download yet. The Linux app waits until Android is ready. See [what works](docs/IMPLEMENTED%20FEATURES.md) and [the changelog](docs/CHANGELOGS.md).
 
 ## What will set it apart
 
@@ -43,15 +43,15 @@ Looking for one website as its own app? That is [Lite Browser](https://github.co
 
 ## Running your own
 
-Browser needs no server. If you use sync, search or other services with it, they are your own. No GoreeCloud address, account or key is a default.
+Browser needs no server. If you use sync, search or other services with it, they are your own. No GoreeCloud address, account or key is a default. In Settings you can enter the address of your own GoreeCloud Search.
 
 ## License
 
-[GPL-3.0-or-later](LICENSE).
+[GPL-3.0-or-later](LICENSE). Address reading and link cleaning come from [Lite Browser](https://github.com/GoreeCloud/lite-browser), under the same license. The theme, AI page and screenshot setting come from [GoreeCloud UI](https://github.com/GoreeCloud/gc-ui), MIT.
 
 | Document control | Value |
 | --- | --- |
-| Status | Engine proof |
-| Internal document revision | rev.3 |
+| Status | Android 0.1 in testing |
+| Internal document revision | rev.4 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-25T21:45:24-06:00 |
+| Last edited | 2026-12-26T04:57:01-06:00 |
