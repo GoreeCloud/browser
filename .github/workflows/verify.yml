@@ -39,7 +39,7 @@ jobs:
       - run: sdkmanager --install "platforms;android-37.1" "platforms;android-37.2" "build-tools;36.0.0"
       - run: node --test android/tests/rules.test.js
       - working-directory: android
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleProof :app:lintProof
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleProof :app:assemblePreview :app:lintProof
       - name: Check the package
         working-directory: android
         run: |
@@ -51,6 +51,12 @@ jobs:
             "$tools/aapt" dump permissions "$apk" | sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" | grep -v DYNAMIC_RECEIVER | sort > actual.txt
             diff tests/permissions.txt actual.txt
           done
+      # The same code without the test controls. It is not signed here: no signing key ever reaches GitHub.
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: preview-apks
+          path: android/app/build/outputs/apk/preview/*.apk
+          retention-days: 7
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:

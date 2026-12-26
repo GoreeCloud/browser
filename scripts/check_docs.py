@@ -16,6 +16,8 @@ errors = [f"missing: {name}" for name in REQUIRED if not (ROOT / name).is_file()
 
 for path in sorted(ROOT.rglob("*.md")):
     name = path.relative_to(ROOT)
+    if name.parts[0] == "third_party":
+        continue
     text = path.read_text(encoding="utf-8")
     if not re.search(r"\| Internal document revision \| rev\.\d+ \|", text):
         errors.append(f"{name}: no internal revision")

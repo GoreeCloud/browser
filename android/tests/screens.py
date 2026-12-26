@@ -265,7 +265,7 @@ def own_pages(mode):
     tap("Tabs, "); seen("Asleep"); shot(f"Tabs-{mode}"); inspect(f"Tabs, {mode}")
     tap("Select", exact=True); tap("Bus 14 times"); shot(f"Select-{mode}"); tap("Cancel", exact=True)
     tap("New tab", exact=True); seen("Today’s trail"); shot(f"NewTab-{mode}")
-    tap("Search or type an address"); shell("input text winter"); seen("Go to this address", 2); time.sleep(1.5); shot(f"Address-{mode}"); inspect(f"Address, {mode}"); back(); back() if find("Your bookmarks") else None
+    tap("Search or type an address"); shell("input text winter"); seen("Go to this address", 2); time.sleep(1.5); here = screen(); check(f"Typing finds open tabs, bookmarks and earlier pages, {mode}", find("Open in a tab", here) and find("Your bookmarks", here) and find("Today", here)); shot(f"Address-{mode}"); inspect(f"Address, {mode}"); back(); back() if find("Your bookmarks") else None
     tap("Rewind", exact=True); seen("Go back to any moment"); shot(f"Rewind-{mode}"); back()
     for item, there in (("Downloads", "Saved in your phone"), ("Bookmarks", "Find a bookmark"), ("Settings", "Find a setting")):
         tap("Menu", exact=True); tap(item, exact=True); check(f"{item} opens, {mode}", seen(there)); shot(f"{item}-{mode}"); inspect(f"{item}, {mode}")
