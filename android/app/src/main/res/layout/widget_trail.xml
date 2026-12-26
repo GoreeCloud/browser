@@ -1,0 +1,15 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/trail" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_card"
+    android:clipToOutline="true" android:orientation="vertical" tools:targetApi="31">
+    <ImageView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:importantForAccessibility="no" android:scaleType="centerCrop" android:src="@drawable/widget_hills" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@color/widget_card" android:gravity="center_vertical" android:minHeight="92dp"
+        android:orientation="horizontal" android:paddingStart="18dp" android:paddingEnd="18dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/widget_trail" android:textColor="#FFC53D" android:textSize="13.5sp" android:textStyle="bold" />
+            <TextView android:id="@+id/stop" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:fontFamily="sans-serif-medium" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="17sp" />
+            <TextView android:id="@+id/more" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#C9DBF5" android:textSize="13.5sp" />
+        </LinearLayout>
+        <ImageView android:id="@+id/rewind" android:layout_width="52dp" android:layout_height="52dp" android:layout_marginStart="12dp" android:background="@drawable/widget_gold"
+            android:contentDescription="@string/widget_rewind" android:scaleType="center" android:src="@drawable/widget_rewind" />
+    </LinearLayout>
+</LinearLayout>

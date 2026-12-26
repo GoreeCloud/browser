@@ -66,6 +66,7 @@ def restart(clear_tabs=False, **options):
     if options:
         control("options", **options)
         shell(f"am force-stop {PACKAGE}")
+    control("settings", ready=True, tip=9)  # setup and tips have their own tests in screens.py
     start = shell(f"am start -W -n {PACKAGE}/com.goreecloud.browser.MainActivity")
     status = until(lambda: (s := control("status"))["ready"] and s, 60)
     if clear_tabs and status:
@@ -133,6 +134,17 @@ def looked_up(*names):
                 if b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) in body:
                     seen.add(name)
     return seen
+
+
+def names_seen():
+    """Every name asked for so far, by any app. It shows what the engine contacts by itself."""
+    seen = set()
+    for proto, _, _, port, body in packets(args.capture):
+        at, parts = 12, []
+        while port == 53 and proto == 17 and at < len(body) and body[at]:
+            parts.append(body[at + 1:at + 1 + body[at]].decode(errors="replace")); at += body[at] + 1
+        if parts: seen.add(".".join(parts))
+    return sorted(seen)
 
 
 def sandbox():
@@ -221,6 +233,7 @@ def dns():
     status = settled()
     time.sleep(3)
     before = looked_up("example.com")
+    facts["every name looked up"] = names_seen()
     check("A real secure page opens", status and status["tabs"][status["selected"]]["secure"], status and status["tabs"][status["selected"]])
     check("Control: ordinary DNS shows the name", "example.com" in before)
     began = len(list(packets(args.capture)))
@@ -270,7 +283,9 @@ def typed_text(home):
     if args.capture:
         found = shell(f"grep -rlaE '{HIDDEN}' /data/data/{PACKAGE} || true").split()
         kept = shell(f"grep -rlaE 'marigold' /data/data/{PACKAGE} || true").split()
-        check("Control: the typed text is found in the saved files", kept, kept)
+        plain = shell(f"grep -rlaE 'rewind_days|\"tip\"' /data/data/{PACKAGE} || true").split()
+        check("Control: the search does find ordinary saved text", plain, plain)
+        check("Typed text is encrypted wherever it is saved", not kept, kept)
         check("The password is not in any saved file", not found, found)
 
 

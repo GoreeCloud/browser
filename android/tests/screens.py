@@ -1,0 +1,335 @@
+"""Uses Browser the way a person does: taps what is on screen, types, and looks at the result.
+
+  python3 screens.py --serial emulator-5582 --apk app-x86_64-proof.apk --shots out
+Emulator only. It changes settings such as the text size and turns the network off for a moment.
+"""
+import argparse, base64, http.server, json, pathlib, re, subprocess, sys, threading, time, xml.etree.ElementTree as ET
+
+PACKAGE = "com.goreecloud.browser.proof"
+PORT = 8111
+results = []
+args = None
+DENSITY = 2.625
+
+STORY = "<!doctype html><meta name=viewport content='width=device-width'><title>Twelve books for a long winter</title><body style='font:20px/1.6 serif;margin:0'>" \
+    "<div style='height:240px;background:linear-gradient(#cfe6ff,#1f4f91)'></div><div style='padding:20px'><h1>Twelve books for a long winter</h1>" \
+    + "".join(f"<p>Chapter {i}. Snow kept falling, and the kettle was never empty for long. {'The marmot slept.' if i == 9 else ''}</p>" for i in range(1, 40)) + "</div>"
+ASK = """<!doctype html><meta name=viewport content='width=device-width'><title>Cedar Loop</title><body style='font:20px sans-serif'><h1>Cedar Loop</h1>
+<button style='height:80px;width:90%' onclick="navigator.geolocation.getCurrentPosition(p=>say('here'),e=>say('no '+e.code))">Where am I</button>
+<button style='height:80px;width:90%' onclick="say('answer '+confirm('Start the walk now?'))">Start</button>
+<a href='/file.bin' style='display:block;height:80px'>Get the map</a><a href='/again' style='display:block;height:80px'>Next page</a>
+<select style='height:80px;width:90%' onchange="say('chose '+this.value)"><option>Short<option>Long</select>
+<p id=o>waiting</p><script>function say(t){document.title=t;document.getElementById('o').textContent=t}</script>"""
+SIZE, slow = 6_000_000, {"wait": .05}
+
+
+class Site(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_): pass
+
+    def do_GET(self):
+        if self.path == "/file.bin":
+            start = int((re.search(r"bytes=(\d+)-", self.headers.get("Range", "")) or [0, 0])[1])
+            self.send_response(206 if start else 200)
+            for k, v in {"Content-Type": "application/octet-stream", "Content-Length": SIZE - start, "ETag": '"one"', "Accept-Ranges": "bytes",
+                         "Content-Disposition": 'attachment; filename="Cedar map.bin"', **({"Content-Range": f"bytes {start}-{SIZE - 1}/{SIZE}"} if start else {})}.items():
+                self.send_header(k, str(v))
+            self.end_headers()
+            try:
+                while start < SIZE:
+                    n = min(100_000, SIZE - start)
+                    self.wfile.write(bytes((start + i) % 251 for i in range(n))); start += n; time.sleep(slow["wait"])
+            except OSError:
+                pass
+            return
+        body = {"/story": STORY, "/ask": ASK, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path)
+        self.send_response(200 if body else 404)
+        data = (body or "").encode()
+        self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+
+
+def adb(*command, binary=False, timeout=120):
+    done = subprocess.run(["adb", "-s", args.serial, *command], capture_output=True, timeout=timeout)
+    return done.stdout if binary else done.stdout.decode(errors="replace")
+
+
+def shell(command): return adb("shell", command)
+
+
+def control(method, **values):
+    out = shell(f"content call --uri content://{PACKAGE}.controls --method {method} --arg {base64.b64encode(json.dumps(values).encode()).decode()}")
+    found = re.search(r"b64=([A-Za-z0-9+/=]+)", out)
+    if not found: raise RuntimeError(f"{method}: {out[-400:]}")
+    answer = json.loads(base64.b64decode(found[1]))
+    if "error" in answer: raise RuntimeError(f"{method}: {answer['error']}")
+    return answer
+
+
+def check(name, ok, detail=""):
+    results.append((name, bool(ok), str(detail)[:600]))
+    print(("PASS " if ok else "FAIL ") + name + (f"  [{str(detail)[:600]}]" if detail != "" else ""), flush=True)
+
+
+def until(test, seconds=25, every=.7):
+    end = time.time() + seconds
+    while time.time() < end:
+        value = test()
+        if value: return value
+        time.sleep(every)
+    return None
+
+
+class Node:
+    def __init__(self, el, parent):
+        self.el, self.parent = el, parent
+        self.text, self.name = el.get("text", ""), el.get("content-desc", "")
+        self.clickable, self.enabled = el.get("clickable") == "true", el.get("enabled") == "true"
+        self.box = list(map(int, re.findall(r"-?\d+", el.get("bounds", "[0,0][0,0]"))))
+        self.kids = [Node(k, self) for k in el]
+
+    def all(self):
+        yield self
+        for k in self.kids: yield from k.all()
+
+    def words(self): return " ".join(filter(None, [n.text or n.name for n in self.all()]))
+
+
+def screen():
+    for _ in range(6):
+        shell("uiautomator dump /sdcard/w.xml >/dev/null 2>&1")
+        text = shell("cat /sdcard/w.xml")
+        if "<hierarchy" in text:
+            root = Node(ET.fromstring(text[text.index("<hierarchy"):]), None)
+            if PACKAGE in text: return root
+        time.sleep(1)
+    raise RuntimeError("The screen could not be read")
+
+
+def find(label, root=None, exact=False):
+    for n in (root or screen()).all():
+        for t in (n.text, n.name):
+            if t and (t == label if exact else label.lower() in t.lower()): return n
+    return None
+
+
+def tap(label, exact=False, seconds=12):
+    n = until(lambda: find(label, exact=exact), seconds)
+    if not n: raise RuntimeError(f"“{label}” is not on screen: {screen().words()[:500]}")
+    x, y = (n.box[0] + n.box[2]) // 2, (n.box[1] + n.box[3]) // 2
+    shell(f"input tap {x} {y}"); time.sleep(.9)
+
+
+def seen(label, seconds=15): return until(lambda: find(label), seconds)
+
+
+def shot(name):
+    time.sleep(.6)
+    pathlib.Path(args.shots, name + ".png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+
+
+def inspect(name, root=None):
+    """Everything that can be tapped has a name and is big enough for a finger."""
+    bad = []
+    for n in (root or screen()).all():
+        if not n.clickable or n.el.get("package") != PACKAGE or "gecko" in n.el.get("class", "").lower(): continue
+        w, h = (n.box[2] - n.box[0]) / DENSITY, (n.box[3] - n.box[1]) / DENSITY
+        if w <= 0 or h <= 0: continue
+        if not n.words().strip(): bad.append(f"no name at {n.box}")
+        elif h < 43 or w < 24: bad.append(f"{n.words()[:40]!r} is {w:.0f} by {h:.0f}")
+    check(f"{name}: every button has a name and room for a finger", not bad, bad[:6])
+
+
+def back(): shell("input keyevent 4"); time.sleep(.8)
+def tab(): s = control("status"); return s["tabs"][s["selected"]] if s["selected"] >= 0 else {}
+def loaded(url, seconds=40): return until(lambda: (t := tab()) and url in t["url"] and not t["loading"] and (t["title"] or t["problem"]) and t, seconds)
+
+
+def go(address):
+    tap("Search or type an address") if find("Search or type an address") else tap("Change address")
+    time.sleep(.6)
+    shell("input keyevent KEYCODE_MOVE_END; input keyevent --longpress 67"); shell(f"input text '{address}'"); time.sleep(.4)
+    shell("input keyevent 66"); time.sleep(1)
+
+
+HOME = f"http://localhost:{PORT}"
+
+
+def setup():
+    check("The first start shows setup", seen("Browse anywhere"))
+    shot("Setup1"); inspect("Setup 1")
+    tap("Set up", exact=True); seen("Make it yours"); shot("Setup2"); inspect("Setup 2")
+    check("Startpage is the starting search engine", find("Startpage"))
+    tap("Search with Startpage"); check("The engines can be compared", find("Brave Search") and find("Your own GoreeCloud Search")); shot("Engines"); tap("Brave Search")
+    check("Another engine can be picked", seen("Search with Brave Search", 5))
+    tap("Search with Brave"); tap("Startpage", exact=True)
+    tap("Next", exact=True); check("The last step says what is kept", seen("It all stays on this phone")); shot("Setup3"); inspect("Setup 3")
+    tap("Start", exact=True); check("Setup ends on New Tab", seen("Your trail starts here")); shot("NewTabFirst"); inspect("New Tab")
+    check("Setup is not shown again", control("status")["setup"])
+
+
+def browse():
+    go(f"localhost:{PORT}/story")
+    check("A typed address opens", loaded("/story"), tab())
+    check("The first tip appears", seen("Tip 1 of 4")); shot("PageTip"); inspect("Page with a tip")
+    for _ in range(3): tap("Next", exact=True)
+    tap("Done", exact=True); check("The tips end", not find("Tip ") and control("status")["tip"] == 4)
+    tap("Menu", exact=True); seen("Close menu"); shot("Menu"); inspect("Menu"); tap("Find", exact=True)
+    shell("input text marmot"); check("Find in page counts the matches", seen("1 of 1")); shot("Find"); tap("Close find")
+    shell("input swipe 500 1500 500 500 250"); time.sleep(1.2)
+    check("The bar steps aside while reading", not find("Rewind", exact=True)); shot("Reading")
+    shell("input swipe 500 700 500 1300 250"); check("The bar comes back", seen("Rewind", 6))
+    tap("Menu", exact=True); tap("Bookmark", exact=True); check("A page can be bookmarked", control("status")["bookmarks"] == 1)
+    tap("Menu", exact=True); tap("Desktop site"); time.sleep(2); tap("Menu", exact=True); check("The desktop site turns on", find("On", exact=True)); back()
+
+
+def rewind():
+    before = len(control("status")["tabs"])
+    tap("Tabs, ", ); tap("New tab", exact=True); go(f"localhost:{PORT}/ask"); loaded("/ask")
+    tap("Tabs, "); seen("Awake"); inspect("Tabs"); tap("Close waiting") if find("Close waiting") else tap("Close Cedar Loop")
+    check("Closing a tab works", until(lambda: len([t for t in control("status")["tabs"] if t["url"]]) == before, 6))
+    tap("Rewind", exact=True); check("The closed tab is in Rewind", seen("You closed Cedar Loop")); inspect("Rewind")
+    tap("You closed Cedar Loop"); check("Rewind brings it back", loaded("/ask"), tab())
+
+
+def questions():
+    tap("Where am I"); check("A site must ask for the location", seen("Share where you are with localhost?")); shot("Permission"); inspect("Location question")
+    tap("Don’t share"); check("No means no", until(lambda: tab()["title"] == "no 1", 8), tab()["title"])
+    tap("Start", exact=True); check("A page's question is shown", seen("Start the walk now?")); shot("Question"); tap("OK", exact=True)
+    check("The page gets the answer", until(lambda: tab()["title"] == "answer true", 8), tab()["title"])
+    tap("Short"); check("A list opens as a sheet", seen("Pick one")); tap("Long", exact=True); check("The choice arrives", until(lambda: tab()["title"] == "chose Long", 8), tab()["title"])
+
+
+def downloads():
+    slow["wait"] = .25
+    tap("Get the map"); check("A download asks first", seen("Save Cedar map.bin?")); shot("Save"); tap("Save", exact=True)
+    check("It shows how far it is", seen("%")); tap("Pause", exact=True)
+    paused = until(lambda: (d := control("status")["downloads"][0])["state"] == "Paused" and d, 8); time.sleep(2)
+    check("Pause stops it", paused and control("status")["downloads"][0]["done"] - paused["done"] < 400_000, paused)
+    slow["wait"] = .01; tap("Resume", exact=True)
+    check("Resume finishes it", until(lambda: control("status")["downloads"][0]["state"] == "Done", 40), control("status")["downloads"])
+    saved = subprocess.run(["adb", "-s", args.serial, "exec-out", "cat '/sdcard/Download/Cedar map.bin'"], capture_output=True).stdout
+    check("The saved file is complete and right", len(saved) == SIZE and all(saved[i] == i % 251 for i in range(0, SIZE, 997)), len(saved))
+    back()
+
+
+def private():
+    visits = control("status")["visits"]
+    tap("Menu", exact=True); tap("New private tab"); check("A private tab says what it does", seen("No trail here")); inspect("Private")
+    black = adb("exec-out", "screencap", "-p", binary=True)
+    check("Private tabs stay out of screenshots", len(black) < 60_000, len(black))
+    control("settings", privateScreenshots=True); time.sleep(1); shot("Private")
+    control("settings", privateScreenshots=False)
+    tap("Search privately"); shell(f"input text 'localhost:{PORT}/again'"); shell("input keyevent 66"); loaded("/again")
+    check("Private pages leave no trail", control("status")["visits"] == visits)
+    tap("Tabs, "); check("Private tabs have their own list", find("Private, 1")); tap("Close all", exact=True)
+    check("Closing them leaves nothing", not any(t["private"] for t in control("status")["tabs"]))
+    tap("Rewind", exact=True); check("Rewind never saw it", not find("Second page")); back()
+
+
+def broken():
+    control("open", url="https://expired.badssl.com/")
+    check("A bad certificate is refused", seen("can’t prove who it is", 40), tab()); shot("Certificate"); inspect("Certificate")
+    tap("Go back"); time.sleep(1)
+    control("open", url="https://nothing-here.invalid/"); check("A missing site is explained", seen("There’s no site here", 40), tab()); shot("Missing")
+    shell("svc wifi disable; svc data disable"); time.sleep(5)
+    control("open", url="https://example.com/"); check("No internet is explained", seen("No internet right now", 30), tab()); shot("Offline"); inspect("Offline")
+    shell("svc wifi enable; svc data enable"); check("The page opens by itself when the internet returns", until(lambda: "Example" in tab()["title"], 60), tab())
+    check("A real site is marked secure", tab()["secure"])
+
+
+def trackers():
+    control("open", url="https://www.theguardian.com/international"); loaded("theguardian", 60)
+    check("Trackers are blocked and counted", until(lambda: tab()["blocked"] > 0, 60), tab())
+    tap("trackers blocked here"); check("The list names them", seen("Blocked on this page")); shot("Blocked"); inspect("Blocked"); tap("Close", exact=True)
+
+
+def own_pages(mode):
+    """Every page of Browser's own, with the drawings' sample content."""
+    shell(f"cmd uimode night {'yes' if mode == 'dark' else 'no'}"); time.sleep(1.5)
+    control("sample")
+    restart()
+    control("sample"); time.sleep(1)
+    tap("Tabs, "); seen("Asleep"); shot(f"Tabs-{mode}"); inspect(f"Tabs, {mode}")
+    tap("Select", exact=True); tap("Bus 14 times"); shot(f"Select-{mode}"); tap("Cancel", exact=True)
+    tap("New tab", exact=True); seen("Today’s trail"); shot(f"NewTab-{mode}")
+    tap("Search or type an address"); shell("input text winter"); seen("Go to this address", 2); time.sleep(1.5); shot(f"Address-{mode}"); inspect(f"Address, {mode}"); back(); back() if find("Your bookmarks") else None
+    tap("Rewind", exact=True); seen("Go back to any moment"); shot(f"Rewind-{mode}"); back()
+    for item, there in (("Downloads", "Saved in your phone"), ("Bookmarks", "Find a bookmark"), ("Settings", "Find a setting")):
+        tap("Menu", exact=True); tap(item, exact=True); check(f"{item} opens, {mode}", seen(there)); shot(f"{item}-{mode}"); inspect(f"{item}, {mode}")
+        if item != "Settings": back()
+    tap("Your server or OpenRouter"); check(f"The AI page opens, {mode}", seen("OpenRouter")); shot(f"AI-{mode}"); back()
+    tap("Screenshots. Change"); check(f"The screenshot page opens, {mode}", seen("Allow until I leave")); shot(f"Screenshots-{mode}"); back()
+    for item, there in (("Help", "What do you need?"), ("Report a problem", "What went wrong?"), ("About", "Engine age")):
+        for _ in range(4):
+            if find(item, exact=True): break
+            shell("input swipe 500 1700 500 700 250"); time.sleep(.8)
+        tap(item, exact=True); check(f"{item} opens, {mode}", seen(there)); shot(f"{item.replace(' ', '')}-{mode}"); inspect(f"{item}, {mode}"); back()
+    back()
+
+
+def big_text():
+    shell("cmd uimode night no; settings put system font_scale 2.0"); restart(); control("sample"); time.sleep(1)
+    tap("Tabs, "); shot("Big-Tabs"); tap("New tab", exact=True); shot("Big-NewTab"); tap("Menu", exact=True); shot("Big-Menu"); tap("Settings", exact=True); shot("Big-Settings"); inspect("Settings at twice the text size"); back()
+    control("settings", ready=False); restart(); seen("Browse anywhere"); shot("Big-Setup"); check("Setup can be finished at twice the text size", find("Set up", exact=True) and find("Skip", exact=True))
+    control("settings", ready=True); shell("settings put system font_scale 1.0")
+
+
+def widgets():
+    for name in ("search", "trail"):
+        for night in (False, True):
+            picture = control("widget", name=name, night=night, **({"stop": "Twelve books for a long winter", "more": "Three more stops today"} if name == "trail" else {}))
+            pathlib.Path(args.shots, f"Widget-{name}-{'night' if night else 'day'}.png").write_bytes(base64.b64decode(picture["png"]))
+    check("Both widgets are offered to the home screen", shell("dumpsys appwidget").count(PACKAGE + "/com.goreecloud.browser.widget") >= 2)
+
+
+def restart():
+    shell(f"am force-stop {PACKAGE}"); shell(f"am start -W -n {PACKAGE}/com.goreecloud.browser.MainActivity"); time.sleep(2)
+
+
+def kills():
+    """Type, kill the app without warning, start it again, and look for the words. Many times."""
+    control("settings", ready=True, tip=4); lost = []
+    for i in range(args.kills):
+        for _ in range(len(control("status")["tabs"])): control("close", index=0)
+        control("open", url=f"{HOME}/story")
+        loaded("/story"); shell("input swipe 500 1500 500 700 200"); time.sleep(1.6)
+        shell(f"kill -9 $(pidof {PACKAGE})"); restart()
+        if not loaded("/story", 30): lost.append(i)
+    check(f"{args.kills} sudden stops, and the page came back every time", not lost, lost)
+
+
+def main():
+    global args, DENSITY
+    p = argparse.ArgumentParser()
+    p.add_argument("--serial", required=True); p.add_argument("--apk"); p.add_argument("--shots", default="out"); p.add_argument("--only"); p.add_argument("--kills", type=int, default=0)
+    args = p.parse_args()
+    if not args.serial.startswith("emulator-"): sys.exit("Emulator only")
+    pathlib.Path(args.shots).mkdir(exist_ok=True, parents=True)
+    threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Site).serve_forever, daemon=True).start()
+    adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
+    shell("settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; cmd uimode night no; svc wifi enable; svc data enable")
+    DENSITY = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    if args.apk: print(adb("install", "-r", "--user", "0", args.apk, timeout=600).strip())
+    since = shell("date '+%m-%d %H:%M:%S.000'").strip()
+    restart()
+    steps = [setup, browse, rewind, questions, downloads, private, trackers, broken, widgets, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
+    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "broken", "widgets", "light", "dark", "big"]
+    if args.kills: steps, names = steps + [kills], names + ["kills"]
+    for name, step in zip(names, steps):
+        if args.only and name not in args.only.split(","): continue
+        try: step()
+        except Exception as error:
+            check(f"{name}: finished", False, repr(error))
+            try: shot(f"stopped-{name}")
+            except Exception: pass
+            restart()
+    bad = [l[:240] for l in shell(f"logcat -d -T '{since}' ActivityManager:E AndroidRuntime:E '*:S'").splitlines() if PACKAGE in l and ("ANR in" in l or "Process: " in l)]
+    check("Browser never froze or crashed", not bad, bad)
+    failed = [r[0] for r in results if not r[1]]
+    json.dump(results, open(pathlib.Path(args.shots, "screens.json"), "w"), indent=1)
+    print(f"\n{len(results) - len(failed)} of {len(results)} passed" + "".join("\nFAILED: " + f for f in failed))
+    sys.exit(bool(failed))
+
+
+if __name__ == "__main__": main()

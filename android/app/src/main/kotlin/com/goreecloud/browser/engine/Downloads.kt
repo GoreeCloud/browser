@@ -1,0 +1,161 @@
+package com.goreecloud.browser.engine
+
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.goreecloud.browser.core.FileNames
+import com.goreecloud.browser.core.objects
+import org.json.JSONArray
+import org.json.JSONObject
+import org.mozilla.geckoview.GeckoWebExecutor
+import org.mozilla.geckoview.WebRequest
+import org.mozilla.geckoview.WebResponse
+import java.io.InputStream
+import java.util.UUID
+import java.util.concurrent.Executors
+
+class Download(val id: String, val name: String, val url: String, val type: String?, val private: Boolean, val at: Long) {
+    enum class Is { Running, Paused, Stopped, Done }
+    var state by mutableStateOf(Is.Stopped)
+    var done by mutableLongStateOf(0)
+    var total by mutableLongStateOf(-1)
+    var perSecond by mutableLongStateOf(0)
+    var file: Uri? = null
+    var mark: String? = null
+    val risky = FileNames.isRisky(name)
+    @Volatile var stop = false
+    val secondsLeft get() = if (perSecond > 0 && total > done) (total - done) / perSecond else -1
+}
+
+/** Files go to the phone's Downloads folder. Nothing opens by itself. */
+class Downloads(private val browser: Browser) {
+    val list = mutableStateListOf<Download>()
+    private val context = browser.context
+    private val workers = Executors.newFixedThreadPool(3)
+    private val main = Handler(Looper.getMainLooper())
+
+    init {
+        runCatching {
+            JSONArray(browser.shelf.text(NAME) ?: "[]").objects().forEach { j ->
+                list += Download(j.getString("id"), j.getString("name"), j.getString("url"), j.optString("type").ifEmpty { null }, false, j.getLong("at")).apply {
+                    done = j.optLong("done"); total = j.optLong("total", -1); mark = j.optString("mark").ifEmpty { null }
+                    file = j.optString("file").ifEmpty { null }?.let(Uri::parse)
+                    // Something that was running when the app was stopped can be resumed.
+                    state = if (j.optString("state") == Download.Is.Done.name) Download.Is.Done else Download.Is.Stopped
+                }
+            }
+        }
+    }
+
+    /** Asks first, then saves what the site is already sending. */
+    fun offered(tab: Tab, response: WebResponse) {
+        val body = response.body ?: return
+        val type = header(response, "content-type")
+        val name = FileNames.from(header(response, "content-disposition"), response.uri, type)
+        val size = header(response, "content-length")?.toLongOrNull() ?: -1
+        browser.ask(Ask.Save(tab, name, size, com.goreecloud.browser.core.Pages.site(tab.url.ifEmpty { response.uri }), FileNames.isRisky(name)) { yes ->
+            if (!yes) { workers.execute { runCatching { body.close() } }; return@Save }
+            val d = Download(UUID.randomUUID().toString(), name, response.uri, type, tab.private, System.currentTimeMillis())
+            d.total = size; d.mark = header(response, "etag")?.takeUnless { it.startsWith("W/") }
+            list.add(0, d)
+            run(d, body, fresh = true)
+        })
+    }
+
+    fun pause(d: Download) { d.stop = true; d.state = Download.Is.Paused; save() }
+
+    fun resume(d: Download) {
+        if (d.state == Download.Is.Running || !d.url.startsWith("http")) return
+        d.state = Download.Is.Running
+        val request = WebRequest.Builder(d.url).apply {
+            if (d.done > 0 && d.file != null) { header("Range", "bytes=${d.done}-"); d.mark?.let { header("If-Range", it) } }
+        }.build()
+        GeckoWebExecutor(browser.runtime).fetch(request, if (d.private) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else 0).accept({ r ->
+            val body = r?.body
+            // 206 means the site carries on where it stopped. Anything else starts again from nothing.
+            if (r == null || body == null || r.statusCode !in 200..299) { d.state = Download.Is.Stopped; save() }
+            else run(d, body, fresh = r.statusCode != 206)
+        }, { d.state = Download.Is.Stopped; save() })
+    }
+
+    private fun run(d: Download, body: InputStream, fresh: Boolean) {
+        d.stop = false; d.state = Download.Is.Running
+        if (fresh) d.done = 0
+        save()
+        workers.execute {
+            val finished = runCatching {
+                val resolver = context.contentResolver
+                val uri = d.file ?: resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, d.name)
+                    d.type?.substringBefore(';')?.trim()?.takeIf { '/' in it }?.let { put(MediaStore.Downloads.MIME_TYPE, it) }
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                })!!.also { d.file = it }
+                var count = d.done
+                requireNotNull(resolver.openOutputStream(uri, if (fresh) "wt" else "wa")).use { out ->
+                    body.use { input ->
+                        val part = ByteArray(64 * 1024)
+                        var from = System.nanoTime(); var since = count
+                        while (!d.stop) {
+                            val n = input.read(part)
+                            if (n < 0) break
+                            out.write(part, 0, n); count += n
+                            val now = System.nanoTime()
+                            if (now - from > 500_000_000) {
+                                val speed = (count - since) * 1_000_000_000 / (now - from); from = now; since = count
+                                val seen = count
+                                main.post { d.done = seen; d.perSecond = speed }
+                            }
+                        }
+                    }
+                }
+                val end = count
+                main.post { d.done = end }
+                if (d.stop) return@runCatching false
+                check(d.total < 0 || end >= d.total) { "Cut short" }
+                resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                true
+            }
+            main.post {
+                if (finished.getOrNull() == true) { d.total = d.done; d.state = Download.Is.Done }
+                else if (!d.stop) d.state = Download.Is.Stopped
+                d.perSecond = 0
+                save()
+            }
+        }
+    }
+
+    fun open(d: Download): Boolean = runCatching {
+        // Installers are never started from here. The phone's own Files app shows them instead.
+        val intent = if (d.risky) Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)
+        else Intent(Intent.ACTION_VIEW).setDataAndType(d.file, d.type?.substringBefore(';') ?: context.contentResolver.getType(d.file!!) ?: "*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
+
+    /** Takes it off the list. The file itself goes only when [file] is true. */
+    fun remove(d: Download, file: Boolean) {
+        d.stop = true; list.remove(d); save()
+        if (file || d.state != Download.Is.Done) d.file?.let { uri -> workers.execute { runCatching { context.contentResolver.delete(uri, null, null) } } }
+    }
+
+    private fun header(r: WebResponse, name: String) = r.headers.entries.find { it.key.equals(name, true) }?.value
+
+    /** A download from a private tab is never written to the list on disk. */
+    private fun save() {
+        val rows = list.filterNot { it.private }.take(200).map {
+            JSONObject().put("id", it.id).put("name", it.name).put("url", it.url).put("type", it.type).put("at", it.at)
+                .put("done", it.done).put("total", it.total).put("mark", it.mark).put("file", it.file?.toString()).put("state", it.state.name)
+        }
+        browser.shelf.write(NAME) { JSONArray(rows).toString().toByteArray() }
+    }
+    private companion object { const val NAME = "downloads" }
+}

@@ -1,0 +1,96 @@
+package com.goreecloud.browser
+
+import com.goreecloud.browser.core.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.util.TimeZone
+
+class CoreTest {
+    @Test fun `an address opens, anything else is searched`() {
+        assertEquals(Typed.Page("https://example.com/"), Typed.read(" example.com "))
+        assertEquals(Typed.Page("http://nas.lan:8080/"), Typed.read("nas.lan:8080"))
+        assertEquals(Typed.Page("https://nas.lan/"), Typed.read("https://nas.lan"))
+        for (words in listOf("winter birds", "word", "javascript:alert(1)", "file:///sdcard/a", "about:config", "3.14", "intent://a.b/#Intent;end"))
+            assertEquals(Typed.Search(words), Typed.read(words))
+        assertNull(Typed.read("  "))
+    }
+
+    @Test fun `pages may only open web addresses`() {
+        assertTrue(Pages.allowed("HTTPS://example.com/")); assertTrue(Pages.allowed("about:blank"))
+        for (bad in listOf("about:config", "file:///a", "moz-extension://a/b", "resource://android/a", "javascript:1", "intent:a", "content://a"))
+            assertFalse(bad, Pages.allowed(bad))
+    }
+
+    @Test fun `Startpage comes first, and your own search server wins once it is a Candidate`() {
+        assertEquals("startpage", Engines.current(null, "").id)
+        assertEquals("brave", Engines.outside[1].id)
+        assertEquals("startpage", Engines.current(null, "https://search.example", candidate = false).id)
+        assertEquals("https://search.example/search?q=a+b", Engines.current(null, "search.example/x", candidate = true).url("a b"))
+        assertEquals("startpage", Engines.current(null, "", candidate = true).id)
+        assertEquals("startpage", Engines.current(Engines.OWN, "", candidate = true).id)
+        assertEquals(Engines.OWN, Engines.current(Engines.OWN, "https://search.example").id)
+        assertEquals("brave", Engines.current("brave", "https://search.example", candidate = true).id)
+        assertNull(Engines.own("http://search.example")); assertNotNull(Engines.own("http://192.168.1.5:9000"))
+        assertEquals("https://www.startpage.com/sp/search?query=a%26b", Engines.outside[0].url("a&b"))
+        assertEquals(listOf("x", "y"), Engines.readSuggestions("""["q",["x","y"]]"""))
+        assertEquals(emptyList<String>(), Engines.readSuggestions("<html>"))
+    }
+
+    private fun page(tab: String, url: String, state: String? = null) = SavedPage(tab, tab, url, state)
+
+    @Test fun `rewind keeps one moment for each place`() {
+        var list = Moments.visited(emptyList(), 1000, "a", listOf(page("a", "https://1")))
+        list = Moments.visited(list, 2000, "a", listOf(page("a", "https://1", "s1")))
+        assertEquals(1, list.size); assertEquals(1000, list[0].at); assertEquals("s1", list[0].page.state)
+        list = Moments.visited(list, 3000, "a", listOf(page("a", "https://2")))
+        assertEquals(2, list.size)
+        assertEquals(list, Moments.visited(list, 4000, "gone", listOf(page("a", "https://2"))))
+    }
+
+    @Test fun `tabs closed together come back together`() {
+        var list = Moments.closed(emptyList(), 1000, listOf(page("a", "https://1", "s")))
+        list = Moments.closed(list, 4000, listOf(page("b", "https://2")))
+        assertEquals(1, list.size); assertEquals(2, list[0].pages.size)
+        list = Moments.closed(list, 40_000, listOf(page("c", "https://3")))
+        assertEquals(2, list.size)
+        assertEquals(setOf("s"), Moments.states(list))
+        assertEquals(list, Moments.read(Moments.write(list)))
+        assertEquals(1, Moments.keep(list, DAY + 5000, 1).size)
+    }
+
+    @Test fun `the trail starts again at midnight`() {
+        val zone = TimeZone.getTimeZone("America/Chicago")
+        val night = 1_798_264_800_000L // 2026-12-26 00:00 in Chicago
+        val list = listOf(Visit(night + 1000, "b", "https://b"), Visit(night - 1000, "a", "https://a"))
+        assertEquals(listOf("b"), Trail.today(list, night + 5000, zone).map { it.title })
+        assertEquals(list, Trail.read(Trail.write(list)))
+    }
+
+    @Test fun `bookmarks from another browser are read, and only web addresses`() {
+        val html = """<DL><p><DT><H3 ADD_DATE="1">Recipes &amp; more</H3><DL><p><DT><A HREF="https://bread.example/?a=1&amp;b=2" X="y">Slow <b>bread</b></A>
+            <DT><A HREF="javascript:alert(1)">bad</A></DL><p><DT><A HREF="http://loose.example/"></A></DL>"""
+        var n = 0
+        val found = Bookmarks.import(html, { "${n++}" }, 5)
+        assertEquals(listOf("https://bread.example/?a=1&b=2", "http://loose.example/"), found.map { it.url })
+        assertEquals(listOf("Recipes & more", ""), found.map { it.folder })
+        assertEquals(listOf("Slow bread", "loose.example"), found.map { it.title })
+        n = 0
+        assertEquals(found.map { it.url to it.folder }.toSet(), Bookmarks.import(Bookmarks.export(found), { "${n++}" }, 5).map { it.url to it.folder }.toSet())
+        assertEquals(found, Bookmarks.read(Bookmarks.write(found)))
+    }
+
+    @Test fun `download names are safe`() {
+        fun name(d: String?, u: String = "https://a.example/x/file.pdf?y=1", m: String? = null) = FileNames.from(d, u, m)
+        assertEquals("file.pdf", name(null))
+        assertEquals("a b.pdf", name("attachment; filename=\"a b.pdf\""))
+        assertEquals("naïve.txt", name("attachment; filename=\"x\"; filename*=UTF-8''na%C3%AFve.txt"))
+        assertEquals("passwd", name("attachment; filename=\"../../etc/passwd\""))
+        assertEquals("bashrc", name("attachment; filename=\".bashrc\""))
+        assertEquals("photogpj.exe", name("attachment; filename=\"photo\u202Egpj.exe\""))
+        assertEquals("download.pdf", name(null, "https://a.example/", "application/pdf"))
+        assertEquals("download", name(null, "blob:https://a.example/1"))
+        assertTrue(name("attachment; filename=\"${"a".repeat(400)}.pdf\"").run { length <= 121 && endsWith(".pdf") })
+        assertTrue(FileNames.isRisky("Free Player.APK")); assertFalse(FileNames.isRisky("map.pdf"))
+        assertEquals("2 MB", FileNames.size(2_000_000))
+    }
+}
