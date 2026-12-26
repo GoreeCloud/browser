@@ -46,7 +46,7 @@ internal fun MenuSheet(way: Way) {
     fun away() { way.menu = false }
     Rise(::away) {
         if (page) {
-            val marked = b.isBookmarked(tab!!.url)
+            val marked = b.isBookmarked(tab.url)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 @Composable fun quick(glyph: String, name: String, go: () -> Unit) = Column(
                     Modifier.weight(1f).heightIn(min = 66.dp).clip(RoundedCornerShape(20.dp)).background(look.field).clickable(role = Role.Button) { away(); go() }.semantics(mergeDescendants = true) { }.padding(vertical = 8.dp),
@@ -62,7 +62,7 @@ internal fun MenuSheet(way: Way) {
         }
         Item("down", "Downloads", b.downloads.list.count { it.state == com.goreecloud.browser.engine.Download.Is.Running }.takeIf { it > 0 }?.let { "$it running" }.orEmpty()) { way.to(Screen.Downloads) }
         Item("folder", "Bookmarks") { way.to(Screen.Bookmarks) }
-        if (page) Item("desk", "Desktop site", if (tab!!.desktop) "On" else "Off") { away(); b.desktop(!tab.desktop) }
+        if (page) Item("desk", "Desktop site", if (tab.desktop) "On" else "Off") { away(); b.desktop(!tab.desktop) }
         Item("mask", "New private tab") { b.open(private = true); way.page() }
         Item("gear", "Settings") { way.to(Screen.Settings) }
         Wide("Close menu", Modifier.fillMaxWidth().padding(top = 6.dp), if (look.dark) look.pick else Navy, Color.White, onClick = ::away)

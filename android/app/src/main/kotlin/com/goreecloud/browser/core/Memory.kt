@@ -24,7 +24,7 @@ object Moments {
         val next = Moment(now, false, main, pages)
         val top = list.firstOrNull()
         val same = top != null && !top.closed && top.main == main && top.page.url == next.page.url
-        return (if (same) listOf(next.copy(at = top!!.at)) + list.drop(1) else listOf(next) + list).take(MOST)
+        return (if (same) listOf(next.copy(at = top.at)) + list.drop(1) else listOf(next) + list).take(MOST)
     }
 
     /** Tabs closed one after another become one moment, so they come back together. */

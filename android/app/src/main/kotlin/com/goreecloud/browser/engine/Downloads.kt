@@ -79,7 +79,7 @@ class Downloads(private val browser: Browser) {
         val request = WebRequest.Builder(d.url).apply {
             if (d.done > 0 && d.file != null) { header("Range", "bytes=${d.done}-"); d.mark?.let { header("If-Range", it) } }
         }.build()
-        GeckoWebExecutor(browser.runtime).fetch(request, if (d.private) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else 0).accept({ r ->
+        GeckoWebExecutor(browser.runtime).fetch(request, if (d.private) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE).accept({ r ->
             val body = r?.body
             // 206 means the site carries on where it stopped. Anything else starts again from nothing.
             if (r == null || body == null || r.statusCode !in 200..299) { d.state = Download.Is.Stopped; save() }

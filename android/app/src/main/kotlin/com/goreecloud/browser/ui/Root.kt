@@ -151,26 +151,26 @@ private fun PageArea(way: Way, tab: Tab?) {
             Box(Modifier.fillMaxSize().then(if (b.fullscreen) Modifier else Modifier.statusBarsPadding().imePadding())) {
                 AndroidView({ context -> GeckoView(context).also { it.coverUntilFirstPaint(android.graphics.Color.WHITE); way.view = it } }, Modifier.fillMaxSize(),
                     onRelease = { it.releaseSession(); if (way.view === it) way.view = null }) { view ->
-                    val session = tab!!.session
+                    val session = tab.session
                     if (view.session !== session) { view.releaseSession(); session?.let(view::setSession) }
                     view.setDynamicToolbarMaxHeight(if (b.fullscreen) 0 else barHeight)
                     // Zero means the bar is fully there. A negative number says how far it has moved out of the way.
                     view.setVerticalClipping(if (!b.fullscreen && !b.barShown) -barHeight else 0)
                 }
             }
-            tab!!.problem?.let { ProblemPage(way, tab, it) }
+            tab.problem?.let { ProblemPage(way, tab, it) }
         } else if (tab?.private == true) PrivatePage() else NewTabPage(way)
 
-        val hidden = b.fullscreen || (onPage && !b.barShown && tab!!.problem == null && !way.finding)
+        val hidden = b.fullscreen || (onPage && !b.barShown && tab.problem == null && !way.finding)
         AnimatedVisibility(!hidden && !way.typing, Modifier.align(Alignment.BottomCenter), slideInVertically { it }, slideOutVertically { it }) {
             Column(Modifier.onSizeChanged { barHeight = it.height }.navigationBarsPadding().imePadding().padding(start = 12.dp, end = 12.dp, bottom = 10.dp).widthIn(max = 560.dp)) {
-                if (way.finding && onPage) FindBar(way, tab!!) else {
-                    if (shown && onPage && tab!!.problem == null) Tip(way)
+                if (way.finding && onPage) FindBar(way, tab) else {
+                    if (shown && onPage && tab.problem == null) Tip(way)
                     Bar(way, tab)
                 }
             }
         }
-        if (onPage && tab!!.loading) Progress(tab)
+        if (onPage && tab.loading) Progress(tab)
     }
 }
 
@@ -191,17 +191,17 @@ private fun Bar(way: Way, tab: Tab?) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.field), Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
         ) {
-            val state = when { !page -> "Search or type an address"; tab!!.problem != null -> "Didn’t open"; tab.loading -> "Loading"; tab.secure -> "Secure"; else -> "Not secure" }
+            val state = when { !page -> "Search or type an address"; tab.problem != null -> "Didn’t open"; tab.loading -> "Loading"; tab.secure -> "Secure"; else -> "Not secure" }
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button) { way.typing = true }
-                    .clearAndSetSemantics { contentDescription = if (page) "$state. ${Pages.site(tab!!.url)}. Change address" else "Search or type an address"; role = Role.Button; onClick { way.typing = true; true } }
+                    .clearAndSetSemantics { contentDescription = if (page) "$state. ${Pages.site(tab.url)}. Change address" else "Search or type an address"; role = Role.Button; onClick { way.typing = true; true } }
                     .padding(start = 16.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically,
             ) {
-                Glyph(when { tab?.private == true && !page -> "mask"; !page -> "search"; tab!!.problem != null -> "warn"; tab.secure -> "lock"; else -> "open" }, c.link, 18.dp, weight = 2f)
-                Say(if (page) Pages.site(tab!!.url) else if (tab?.private == true) "Search privately" else "Search or type an address", Modifier.weight(1f), color = if (page) c.fg else c.soft, weight = if (page) FontWeight.SemiBold else FontWeight.Medium, lines = 1)
-                if (page && !tab!!.secure && !tab.loading && tab.problem == null) Say("Not secure", size = 12.sp, color = c.soft)
+                Glyph(when { tab?.private == true && !page -> "mask"; !page -> "search"; tab.problem != null -> "warn"; tab.secure -> "lock"; else -> "open" }, c.link, 18.dp, weight = 2f)
+                Say(if (page) Pages.site(tab.url) else if (tab?.private == true) "Search privately" else "Search or type an address", Modifier.weight(1f), color = if (page) c.fg else c.soft, weight = if (page) FontWeight.SemiBold else FontWeight.Medium, lines = 1)
+                if (page && !tab.secure && !tab.loading && tab.problem == null) Say("Not secure", size = 12.sp, color = c.soft)
             }
-            if (page && tab!!.blocked.isNotEmpty()) Row(
+            if (page && tab.blocked.isNotEmpty()) Row(
                 Modifier.padding(4.dp).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(c.pick).clickable(role = Role.Button) { way.blocked = true }
                     .clearAndSetSemantics { contentDescription = "${tab.blocked.size} trackers blocked here. See them"; role = Role.Button; onClick { way.blocked = true; true } }.padding(horizontal = 13.dp),
                 Arrangement.spacedBy(6.dp), Alignment.CenterVertically,

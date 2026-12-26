@@ -29,13 +29,13 @@ class MainActivity : ComponentActivity(), Host {
     private val pickOne = registerForActivityResult(ActivityResultContracts.OpenDocument()) { picked?.invoke(listOfNotNull(it)); picked = null }
     private val pickSeveral = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picked?.invoke(it); picked = null }
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         browser.host = this
         setContent { BrowserApp(way) }
-        if (state == null) arrived(intent)
+        if (savedInstanceState == null) arrived(intent)
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); arrived(intent) }
