@@ -9,7 +9,7 @@ PACKAGE = "com.goreecloud.browser.proof"
 PORT = 8111
 results = []
 args = None
-DENSITY, HEIGHT = 2.625, 2400
+DENSITY, HEIGHT, EDGE = 2.625, 2400, 2274
 
 STORY = "<!doctype html><meta name=viewport content='width=device-width'><title>Twelve books for a long winter</title><body style='font:20px/1.6 serif;margin:0'>" \
     "<div style='height:240px;background:linear-gradient(#cfe6ff,#1f4f91)'></div><div style='padding:20px'><h1>Twelve books for a long winter</h1>" \
@@ -149,10 +149,19 @@ def inspect(name, root=None):
         if not n.clickable or n.el.get("package") != PACKAGE or "gecko" in n.el.get("class", "").lower(): continue
         w, h = (n.box[2] - n.box[0]) / DENSITY, (n.box[3] - n.box[1]) / DENSITY
         if w <= 0 or h <= 0: continue
-        if not n.words().strip() and n.box[3] > HEIGHT - 60 * DENSITY: continue  # half of it is still below the edge
+        # A row that is cut off by an edge of the screen, or of a list, can't be measured. It counts once it has been scrolled into view.
+        if h < 43 and (n.box[1] <= 2 or n.box[3] >= EDGE - 2 or any(up.el.get("scrollable") == "true" and (n.box[1] <= up.box[1] + 2 or n.box[3] >= up.box[3] - 2) for up in above(n))): continue
         if not n.words().strip(): bad.append(f"no name at {n.box}")
         elif h < 43 or w < 24: bad.append(f"{n.words()[:40]!r} is {w:.0f} by {h:.0f}")
     check(f"{name}: every button has a name and room for a finger", not bad, bad[:6])
+
+
+def above(n):
+    while n.parent: n = n.parent; yield n
+
+
+def keyboard_away():
+    if "mInputShown=true" in shell("dumpsys input_method"): shell("input keyevent 4"); time.sleep(.8)
 
 
 def back(): shell("input keyevent 4"); time.sleep(.8)
@@ -288,7 +297,7 @@ def settings():
     control("sample"); tap("Menu", exact=True); tap("Settings", exact=True); seen("Find a setting")
     tap("Dark", exact=True); shot("Settings-picked-dark"); tap("Like my phone", exact=True)
     slide = lambda label, part: (reach(label, exact=True), (n := find(label, exact=True)), shell(f"input tap {int(n.box[0] + (n.box[2] - n.box[0]) * part)} {(n.box[1] + n.box[3]) // 2}"), time.sleep(1))
-    tap("Find a setting"); shell("input text bigger"); time.sleep(1); here = screen(); check("Looking for a setting shows only that one", find("Websites will look like this", here) and not find("Block trackers", here)); shot("Settings-find"); shell("input keyevent 111"); time.sleep(.6)
+    tap("Find a setting"); shell("input text bigger"); time.sleep(1); here = screen(); check("Looking for a setting shows only that one", find("Websites will look like this", here) and not find("Block trackers", here)); shot("Settings-find"); keyboard_away()
     boxes = [n for n in screen().all() if n.name == "Text on websites"]
     if boxes: n = boxes[0]; shell(f"input tap {n.box[2] - 20} {(n.box[1] + n.box[3]) // 2}"); time.sleep(1)
     check("The text slider changes websites", control("status")["text"] == 150, control("status")["text"]); shot("Settings-largest")
@@ -300,7 +309,7 @@ def settings():
     check("Keeping fewer days asks before it deletes", seen("Delete pages older than 1 day?", 6) and control("status")["days"] == 30); shot("Fewer"); tap("Keep them"); check("Saying no keeps them", control("status")["days"] == 30)
     slide("Keep my pages for", .95); check("Keeping more days just happens", control("status")["days"] == 90); slide("Keep my pages for", .65); time.sleep(.5)
     if find("Keep them"): tap("Delete", exact=True)
-    check("The trail goes back to 30 days", control("status")["days"] == 30); back()
+    check("The trail goes back to 30 days", control("status")["days"] == 30); back(); back() if not find("Menu", exact=True) else None
 
 
 def places():
@@ -308,7 +317,7 @@ def places():
     for _ in range(len(control("status")["tabs"])): control("close", index=0)
     control("sample"); tap("New Tab", exact=True); seen("Where to?")
     reach("Add a place"); tap("Add a place", exact=True); check("Places can be typed or picked", seen("Or pick one")); shot("AddPlace"); inspect("Add a place")
-    tap("library.example") if find("library.example") else tap("Address", exact=True); shell(f"input text localhost:{PORT}/again"); shell("input keyevent 111"); time.sleep(.6); tap("Add", exact=True)
+    tap("library.example") if find("library.example") else tap("Address", exact=True); shell(f"input text localhost:{PORT}/again"); time.sleep(.6); shot("AddPlaceTyped"); check("The Add button stays above the keyboard", find("Add Localhost")); tap("Add Localhost")
     got = control("status")["places"]; check("The new place is on the signpost", len(got) == 5 and got[4]["url"].endswith("/again"), got); shot("FivePlaces")
     tap(f"localhost"); check("One tap goes there", loaded("/again"), tab()); tap("New Tab", exact=True); seen("Where to?")
     tap("Edit", exact=True); tap("Change Harbor Library"); check("A place can be changed", seen("Change this place")); shot("ChangePlace"); inspect("Change a place"); tap("Remove", exact=True)
@@ -322,7 +331,7 @@ def bars():
     def edge(word): n = find(word); return n and n.box
     top, nav, first, pinned = edge("Change address"), edge("All Tabs"), edge("First line of the page"), edge("Pinned to the bottom")
     check("The page starts under the top bar", first and first[1] >= top[3], (top, first)); check("What a website pins to the bottom stays above the lower bar", pinned and pinned[3] <= nav[1] + 4, (nav, pinned)); shot("Pinned")
-    shell("input swipe 500 1500 500 900 300"); time.sleep(1.5); check("The bars are gone", not find("All Tabs")); pinned = edge("Pinned to the bottom"); check("Pinned things move down with the bar", pinned and pinned[3] > nav[3], (nav, pinned)); shot("PinnedAway")
+    shell("input swipe 500 1500 500 900 300"); time.sleep(1.5); check("The bars are gone", not find("All Tabs")); print("INFO", screen().words()[:300]); pinned = edge("Pinned to the bottom"); check("Pinned things move down with the bar", pinned and pinned[3] > nav[3], (nav, pinned)); shot("PinnedAway")
     for _ in range(9): shell("input swipe 500 1900 500 300 90")
     time.sleep(2); calm = [bool(find("All Tabs")) for _ in range(4)]; check("The bars stay calm at the end of a page", len(set(calm)) == 1, calm); shot("PinnedEnd"); check("The last line can be read", find("Last line of the page"))
     if not calm[0]: shell("input swipe 500 900 500 1200 200"); time.sleep(1)
@@ -333,6 +342,7 @@ def bars():
 
 def moves():
     """Browser's own animations, slowed down so that pictures can be compared with the approved ones."""
+    restart()
     burst = lambda name, n: [shot(f"Move-{name}-{i}") for i in range(n)]
     for mode in ("light", "dark"):
         shell(f"cmd uimode night {'yes' if mode == 'dark' else 'no'}"); control("sample")
@@ -397,7 +407,7 @@ def kills():
 
 
 def main():
-    global args, DENSITY, HEIGHT
+    global args, DENSITY, HEIGHT, EDGE
     p = argparse.ArgumentParser()
     p.add_argument("--serial", required=True); p.add_argument("--apk"); p.add_argument("--shots", default="out"); p.add_argument("--only"); p.add_argument("--kills", type=int, default=0); p.add_argument("--wait", type=float, default=2, help="seconds between typing and the sudden stop")
     args = p.parse_args()
@@ -408,6 +418,7 @@ def main():
     shell("settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; cmd uimode night no; svc wifi enable; svc data enable")
     DENSITY = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
     HEIGHT = int(re.findall(r"\d+", shell("wm size"))[-1])
+    EDGE = HEIGHT - 48 * DENSITY
     if args.apk: print(adb("install", "-r", "--user", "0", args.apk, timeout=600).strip())
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     restart()

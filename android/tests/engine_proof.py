@@ -255,13 +255,15 @@ def typed_text(home):
     control("open", url=f"http://{home}:{net.WEB}/form")
     settled()
     size = list(map(int, re.search(r"(\d+)x(\d+)", shell("wm size").splitlines()[-1]).groups()))
+    density = int(re.findall(r"\d+", shell("wm density"))[-1])
 
     def report(since):
         rows = [e for e in net.entries(since) if e.get("path") == "/report"]
         return rows[-1]["q"] if rows else None
 
     def tapped():
-        touch(f"tap {size[0] // 2} {size[1] * 7 // 100 + 60}")
+        # The address bar takes 72 dp at the top, so the first field on the page is below that.
+        touch(f"tap {size[0] // 2} {size[1] * 7 // 100 + 60 + 72 * density // 160}")
         time.sleep(2)
         r = report(began)
         return r and r.get("at") == "name" and r

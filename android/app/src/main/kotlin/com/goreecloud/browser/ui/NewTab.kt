@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -134,7 +136,7 @@ private fun ColumnScope.Arm(i: Int, room: Dp, name: String, words: String, said:
 private fun DrawScope.post(top: Float, ground: Float, dark: Boolean) {
     val d = density; val x = size.width / 2
     if (dark) drawCircle(Brush.radialGradient(listOf(Gold.copy(alpha = .55f), Gold.copy(alpha = 0f)), Offset(x, top), 92 * d), 92 * d, Offset(x, top))
-    drawLine(if (dark) Color(0xFF4A2A1C) else Color(0xFF6B3A22), Offset(x, top + 6 * d), Offset(x, ground - 6 * d), 17 * d, StrokeCap.Round)
+    drawLine(if (dark) Color(0xFF4A2A1C) else Color(0xFF6B3A22), Offset(x, top + 6 * d), Offset(x, ground - 12 * d), 17 * d, StrokeCap.Round)
     drawLine(Color.White.copy(alpha = .16f), Offset(x - 5 * d, top + 14 * d), Offset(x - 5 * d, ground - 14 * d), 2.5f * d, StrokeCap.Round)
     drawPath(Path().apply { moveTo(x - 49 * d, ground); cubicTo(x - 35 * d, ground - 17 * d, x - 17 * d, ground - 22 * d, x, ground - 22 * d); cubicTo(x + 17 * d, ground - 22 * d, x + 35 * d, ground - 17 * d, x + 49 * d, ground); close() }, if (dark) Color(0xFF0C1E3B) else Navy)
     if (!dark) drawCircle(Navy, 15 * d, Offset(x, top))
@@ -148,13 +150,10 @@ internal fun NewTabPage(way: Way) {
     val context = LocalContext.current
     val first = b.places.isEmpty()
     var editing by remember { mutableStateOf(false) }
-    var adding by remember { mutableStateOf(false) }
-    var changing by remember { mutableStateOf<Place?>(null) }
-    var said by remember { mutableStateOf("") }
     if (first) editing = false
     val bring = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let {
-        said = runCatching { b.import(context.contentResolver.openInputStream(it)!!.use { i -> i.readBytes().decodeToString() }) }.fold({ n -> if (n == 0) "No new bookmarks in that file." else "$n bookmarks added. Now pick the ones for your signpost." }, { "That file couldn’t be read." })
-        if (b.bookmarks.isNotEmpty()) adding = true } }
+        val said = runCatching { b.import(context.contentResolver.openInputStream(it)!!.use { i -> i.readBytes().decodeToString() }) }.fold({ n -> if (n == 0) "No new bookmarks in that file." else "$n bookmarks added. Now pick the ones for your signpost." }, { "That file couldn’t be read." })
+        way.adding = said } }
     val closed = b.moments.firstOrNull { m -> m.closed && System.currentTimeMillis() - m.at < DAY && b.tabs.none { it.id == m.main } }
     BoxWithConstraints(Modifier.fillMaxSize().background(skyOf(dark))) {
         val scale = maxOf(maxWidth.value / 390f, maxHeight.value / 844f)
@@ -163,7 +162,7 @@ internal fun NewTabPage(way: Way) {
         val room = maxWidth; val tall = maxHeight
         val foot = navRoom
         var arms by remember { mutableFloatStateOf(0f) }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = tall).drawBehind { if (arms > 0) post(arms - 32.dp.toPx(), size.height - (foot + 84.dp).toPx(), dark) }.statusBarsPadding().padding(top = TopRoom)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = tall).statusBarsPadding().padding(top = TopRoom).drawBehind { if (arms > 0) post(arms - 32.dp.toPx(), size.height - (foot + 84.dp).toPx(), dark) }) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Title("Where to?", Modifier.padding(vertical = 8.dp), 28.sp, if (dark) Color.White else Navy)
                 if (!first) Words(if (editing) "Done" else "Edit", color = if (dark) Color.White else Navy) { editing = !editing }
@@ -174,15 +173,15 @@ internal fun NewTabPage(way: Way) {
             Column(Modifier.fillMaxWidth().onPlaced { arms = it.positionInParent().y }, Arrangement.spacedBy(14.dp)) {
                 val board = if (dark) Color(0xFFDCE8F8) else Color(0xFFF3F8FF); val pale = Color(0xFFDCEBFF)
                 if (first) {
-                    Arm(0, room, "Add a place", "Type or pick one", "Add a place", Gold, Color(0xFFFFE29A), Navy, glyph = "plus") { adding = true }
+                    Arm(0, room, "Add a place", "Type or pick one", "Add a place", Gold, Color(0xFFFFE29A), Navy, glyph = "plus") { way.adding = "" }
                     if (b.bookmarks.isEmpty()) Arm(1, room, "Bring bookmarks", "From a file", "Bring bookmarks from a file", board, pale, Navy, glyph = "star") { bring.launch(arrayOf("text/html", "application/xhtml+xml", "text/plain")) }
                 } else {
                     b.places.forEachIndexed { i, p ->
                         val site = Pages.site(p.url)
                         Arm(i, room, p.title, if (editing) "Tap to change" else site, if (editing) "Change ${p.title}" else "${p.title}, $site", if (i == 0) Gold else board, if (i == 0) Navy else pale, if (i == 0) Gold else Navy,
-                            letter = if (editing) "" else p.title.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: site.take(1).uppercase(), glyph = "edit") { if (editing) changing = p else b.go(p.url) }
+                            letter = if (editing) "" else p.title.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: site.take(1).uppercase(), glyph = "edit") { if (editing) way.changing = p else b.go(p.url) }
                     }
-                    if (b.places.size < Places.MOST) Arm(b.places.size, room, "Add a place", "Up to six", "Add a place", if (dark) Color(0xFF24406B) else Color(0xFF2A5EA6), Navy, if (dark) Gold else Color.White, Color.White, glyph = "plus") { adding = true }
+                    if (b.places.size < Places.MOST) Arm(b.places.size, room, "Add a place", "Up to six", "Add a place", if (dark) Color(0xFF24406B) else Color(0xFF2A5EA6), Navy, if (dark) Gold else Color.White, Color.White, glyph = "plus") { way.adding = "" }
                 }
             }
             Spacer(Modifier.height(104.dp)); Spacer(Modifier.weight(1f))
@@ -197,13 +196,13 @@ internal fun NewTabPage(way: Way) {
             }
             Spacer(Modifier.height(foot + 12.dp))
         }
+        // Behind three navigation buttons nothing scrolls, there is only the hill.
+        ButtonStrip(if (dark) Color(0xFF102647) else Color(0xFF1F4F91))
     }
-    if (adding) AddPlace(way, said) { adding = false; said = "" }
-    changing?.let { ChangePlace(way, it) { changing = null } }
 }
 
 @Composable
-private fun AddPlace(way: Way, said: String, onAway: () -> Unit) = Rise(onAway) {
+internal fun AddPlace(way: Way, said: String, onAway: () -> Unit) = Rise(onAway) {
     val b = way.browser
     var text by remember { mutableStateOf("") }
     val typed = (Typed.read(text.trim()) as? Typed.Page)?.url
@@ -211,8 +210,9 @@ private fun AddPlace(way: Way, said: String, onAway: () -> Unit) = Rise(onAway) 
     Title("Add a place", size = 22.sp)
     if (said.isNotEmpty()) Say(said, Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = look.soft)
     Spacer(Modifier.height(12.dp))
-    Entry(text, { text = it.take(2000) }, "Address", hint = "library.example", options = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri))
+    Entry(text, { text = it.take(2000) }, "Address", hint = "library.example", options = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done), actions = KeyboardActions(onDone = { typed?.let { add(Places.name(it), it) } }))
     Spacer(Modifier.height(12.dp))
+    if (typed != null) { Wide("Add ${Places.name(typed)}", Modifier.fillMaxWidth()) { add(Places.name(typed), typed) }; Spacer(Modifier.height(12.dp)) }
     val ideas = remember(b.visits, b.bookmarks.size) { Places.ideas(b.places, b.bookmarks, b.visits) }.filter { p -> text.isBlank() || typed != null || listOf(p.title, p.url).any { it.contains(text.trim(), true) } }
     if (ideas.isNotEmpty()) {
         Say("Or pick one", Modifier.semantics { heading() }, weight = FontWeight.Bold)
@@ -224,14 +224,11 @@ private fun AddPlace(way: Way, said: String, onAway: () -> Unit) = Rise(onAway) 
         }
         Spacer(Modifier.height(8.dp))
     }
-    Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(10.dp)) {
-        Wide("Cancel", Modifier.weight(1f), look.pick, look.fg, onClick = onAway)
-        Wide("Add", Modifier.weight(1f), enabled = typed != null) { typed?.let { add(Places.name(it), it) } }
-    }
+    Wide("Cancel", Modifier.fillMaxWidth(), look.pick, look.fg, onClick = onAway)
 }
 
 @Composable
-private fun ChangePlace(way: Way, place: Place, onAway: () -> Unit) = Rise(onAway) {
+internal fun ChangePlace(way: Way, place: Place, onAway: () -> Unit) = Rise(onAway) {
     val b = way.browser
     var name by remember { mutableStateOf(place.title) }
     var text by remember { mutableStateOf(place.url) }

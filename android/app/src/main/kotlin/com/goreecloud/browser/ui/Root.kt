@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import com.goreecloud.browser.core.Moment
+import com.goreecloud.browser.core.Place
 import com.goreecloud.browser.data.LookChoice
 import com.goreecloud.browser.engine.Browser
 import com.goreecloud.browser.engine.Tab
@@ -45,6 +46,9 @@ class Way(val browser: Browser, val screenshots: GoreeScreenshots) {
     var blocked by mutableStateOf(false)
     /** An empty tab shows Home, with today's trail, or New Tab, with the signpost. */
     var home by mutableStateOf(true)
+    /** The question for a new arm on the signpost is open. It may start with a word about bookmarks just brought in. */
+    var adding by mutableStateOf<String?>(null)
+    var changing by mutableStateOf<Place?>(null)
     /** The names of private tabs are on screen. */
     var privateList by mutableStateOf(false)
     var step by mutableIntStateOf(1)
@@ -168,6 +172,8 @@ private fun Main(way: Way) {
         }
         if (way.typing) AddressPage(way)
         way.turning?.let { TurnBack(way, it) }
+        way.adding?.let { AddPlace(way, it) { way.adding = null } }
+        way.changing?.let { ChangePlace(way, it) { way.changing = null } }
         if (way.menu) MenuSheet(way)
         if (way.blocked) BlockedSheet(way)
         val ask = b.asks.firstOrNull { it.tab === tab }
@@ -199,7 +205,7 @@ private fun PageArea(way: Way, tab: Tab?) {
     val statusTall = WindowInsets.statusBars.getTop(density)
 
     // Everything here stays put while another page covers it, but a screen reader must not wander into it.
-    Box(Modifier.fillMaxSize().then(if (shown && !way.typing && !way.menu) Modifier else Modifier.clearAndSetSemantics { })) {
+    Box(Modifier.fillMaxSize().then(if (shown && !way.typing && !way.menu && way.adding == null && way.changing == null) Modifier else Modifier.clearAndSetSemantics { })) {
         if (onPage) {
             Box(Modifier.fillMaxSize().then(if (b.fullscreen) Modifier else Modifier.statusBarsPadding().aboveButtons().imePadding()).clipToBounds()) {
                 // Compose keeps the layout signal from the engine that tells it where the page sits on screen. Without

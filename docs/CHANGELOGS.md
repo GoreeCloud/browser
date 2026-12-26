@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**2026-12-26: Android 0.1.0-dev.2**
+
+- The address stays at the top, on Home, New Tab and websites. A bar at the bottom holds Back, Forward, New Tab, All Tabs and Menu. Both step aside while you read, and come back with a small move up.
+- Home shows today's trail. New Tab is now a page of its own: a signpost with up to six places you choose.
+- Settings has pictures, sliders and switches instead of sentences. Keeping pages for fewer days asks before anything is deleted.
+- Rewind is first in the menu.
+- Three animations of its own: opening a page, going back with Rewind, and coming back online. They stay still when the phone is set to remove animations.
+- After a break of more than four hours, Browser opens on Home, with "Pick up here" on the last page.
+
 **2026-12-26: Android 0.1.0-dev.1**
 
 - The first real Browser for Android: setup, New Tab with today's trail, tabs that sleep, Rewind, private tabs, bookmarks, downloads, find in page, permissions, clear problem pages, Settings in sentences, Help, reports, About and two widgets.
@@ -26,6 +35,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.6 |
+| Internal document revision | rev.7 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-26T04:57:01-06:00 |
+| Last edited | 2026-12-26T17:12:58-06:00 |

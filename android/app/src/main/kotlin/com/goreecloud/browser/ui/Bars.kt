@@ -36,6 +36,13 @@ private val NavTall = 68.dp
 /** How far the bar at the bottom reaches up from the edge of the screen. */
 internal val navRoom: Dp @Composable get() = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavTall + 10.dp
 
+/** Three navigation buttons get a strip of their own, so nothing scrolls under them. A thin gesture line may float. */
+@Composable
+internal fun BoxScope.ButtonStrip(color: Color) {
+    val tall = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    if (tall > 30.dp) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(tall).background(color))
+}
+
 @Composable
 internal fun Modifier.navPlace(): Modifier = navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 10.dp).widthIn(max = 560.dp)
 

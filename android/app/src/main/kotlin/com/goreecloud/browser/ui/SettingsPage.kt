@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
@@ -121,7 +122,8 @@ private fun RowScope.EngineButton(letter: String, name: String, on: Boolean, onC
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     val c = look
-    Box(Modifier.size(72.dp).then(if (on) Modifier.border(3.dp, if (c.dark) Gold else Navy, CircleShape) else Modifier), Alignment.Center) {
+    Box(Modifier.size(72.dp), Alignment.Center) {
+        if (on) Box(Modifier.matchParentSize().border(3.dp, if (c.dark) Gold else Navy, CircleShape))
         Box(Modifier.size(60.dp).background(if (on) Sky else if (letter.isEmpty()) c.field else c.pick, CircleShape), Alignment.Center) {
             if (letter.isEmpty()) Glyph("plus", c.fg, 26.dp, weight = 2.2f) else Say(letter, size = 24.sp, color = if (on) Navy else c.fg, weight = FontWeight.Bold)
         }
@@ -298,8 +300,9 @@ internal fun SettingsPage(way: Way) {
     )
     val words = search.trim().lowercase().split(' ').filter { it.isNotEmpty() }
     val found = groups.map { g -> g to g.all.filter { r -> words.all { w -> w in g.title.lowercase() || w in g.find || w in r.find } } }.filter { it.second.isNotEmpty() }
-    Column(Modifier.fillMaxSize().background(c.bg).aboveButtons().imePadding().verticalScroll(rememberScrollState())) {
-        val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val scroll = rememberScrollState()
+    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Column(Modifier.fillMaxSize().background(c.bg).aboveButtons().imePadding().verticalScroll(scroll)) {
         Box(Modifier.fillMaxWidth()) {
             Landscape(c.dark, Modifier.fillMaxWidth().height(status + 160.dp), "M-10 456C100 430 220 466 400 436", sun = Offset(312f, 120f), pines = listOf(Pine(330f, 408f, 1f), Pine(356f, 416f, 1.2f)), label = "Hills with a trail")
             Canvas(Modifier.padding(top = status + 121.dp).fillMaxWidth().height(40.dp)) {
@@ -327,6 +330,8 @@ internal fun SettingsPage(way: Way) {
         }
         Spacer(Modifier.height(24.dp).navigationBarsPadding())
     }
+    // Once the hills are gone, the clock keeps a quiet strip to itself.
+    Box(Modifier.fillMaxWidth().height(status).drawBehind { drawRect(c.bg, alpha = ((scroll.value / density - 100) / 40).coerceIn(0f, 1f)) })
     Choices(way, sheet) { sheet = "" }
     fewer?.let { days ->
         Rise({ fewer = null }) {

@@ -2,13 +2,16 @@
 
 A feature is listed here only when a test drives it in the real app.
 
-**Tested in:** 0.1.0-dev.1 on Android 16, on an emulator, by `android/tests/screens.py`, `android/tests/engine_proof.py` and the unit tests. It was also installed and opened on a phone with Android 17. Not released.
+**Tested in:** 0.1.0-dev.2 on Android 16, on an emulator, by `android/tests/screens.py`, `android/tests/engine_proof.py` and the unit tests. Not released.
 
 | Feature | What the test does |
 | --- | --- |
 | Setup | Goes through all three steps, changes the search engine and back, and checks that setup is not shown again |
 | Address bar | Opens a typed address. Suggests open tabs, bookmarks and earlier pages from the phone. Nothing typed is sent before Search is pressed |
-| New Tab | Shows today's pages as stops on a trail |
+| Home | Shows today's pages as stops on a trail. Opens from the menu |
+| New Tab | Adds a place to the signpost, opens it, changes one, removes one, and brings back what was just closed |
+| Two bars that step aside | Both leave while scrolling down and return with a small move up, on websites and in a long list. A website starts under the top bar, and what it pins to the bottom stays above the lower one |
+| Own animations | Plays all three, slowed down, by day and by night, and checks that the page is there at the end. They do not play when animations are off |
 | Tips | Walks through all four, once |
 | Tabs | Opens, closes, selects and sleeps tabs, and says which are asleep |
 | Rewind | Closes a tab and brings it back |
@@ -22,8 +25,8 @@ A feature is listed here only when a test drives it in the real app.
 | Page questions and lists | Shown as sheets, and the page gets the answer |
 | Clear problem pages | A bad certificate is refused with no way around it. A missing site and no internet are explained. The page opens by itself when the internet returns |
 | Tracker blocking | Counts what was blocked and names it |
-| Frosted glass | The bar is frosted over New Tab, and one word in Settings turns it off |
-| Settings in sentences | Opens and searches every page, in light and dark, and at twice the text size |
+| Frosted glass | The bars are frosted over Browser's own pages, and a switch in Settings turns it off |
+| Settings | Searches for a setting, moves both sliders, flips switches, and checks that fewer days in Rewind asks first. Opens every page behind it, in light and dark, and at twice the text size |
 | Help, reports, About | Open in light and dark. A report shows exactly what will be sent |
 | Two widgets | Offered to the home screen, drawn by day and by night |
 | Quiet engine | The recorded network shows no statistics and no location, push or connection checks |
@@ -38,6 +41,6 @@ A feature is listed here only when a test drives it in the real app.
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.3 |
+| Internal document revision | rev.4 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-26T04:57:01-06:00 |
+| Last edited | 2026-12-26T17:12:58-06:00 |

@@ -74,7 +74,7 @@ internal fun day(at: Long, now: Long = System.currentTimeMillis()): String = whe
 @Composable
 internal fun PrivatePage() {
     Box(Modifier.fillMaxSize()) {
-        Landscape(true, Modifier.fillMaxSize(), tall = 844f, sun = Offset(1000f, 90f), label = "Snow falling on dark hills, with no path") { snow() }
+        Landscape(true, Modifier.fillMaxSize(), tall = 844f, sun = Offset(1000f, 90f), pines = listOf(Pine(40f, 560f, 1f), Pine(350f, 540f, .8f), Pine(370f, 552f, 1.05f), Pine(64f, 584f, 1.2f)), label = "Snow falling on dark hills, with no path") { snow() }
         Column(Modifier.statusBarsPadding().padding(24.dp, TopRoom + 22.dp)) {
             Glyph("mask", Sky, 44.dp, weight = 1.7f)
             Title("No trail here", Modifier.padding(top = 12.dp, bottom = 10.dp), 32.sp, Color.White)
@@ -256,6 +256,7 @@ internal fun TabsPage(way: Way) {
                     }
                 }
             }
+            ButtonStrip(c.bg)
             if (picking) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(c.bg).navigationBarsPadding().padding(24.dp, 10.dp, 24.dp, 14.dp), Arrangement.spacedBy(10.dp)) {
                 Wide("Bookmark", Modifier.weight(1f), c.pick, c.fg, enabled = picked.isNotEmpty() && !private) { picked.forEach { b.bookmark(it.url, it.name) }; picking = false; picked.clear() }
                 Wide(if (picked.size == 1) "Close 1 tab" else "Close ${picked.size} tabs", Modifier.weight(1.4f), enabled = picked.isNotEmpty()) { b.close(picked.toList()); picking = false; picked.clear() }
