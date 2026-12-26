@@ -43,7 +43,7 @@ private fun FileRow(glyph: String, name: String, words: String, action: String?,
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(look.pick), Alignment.Center) { Glyph(glyph, look.fg) }
-            Column(Modifier.weight(1f)) { Say(name, size = 16.sp, weight = FontWeight.SemiBold, lines = 1); Say(words, size = 14.sp, color = look.soft) }
+            Column(Modifier.weight(1f)) { Say(name, size = 16.sp, weight = FontWeight.SemiBold, lines = 2); Say(words, size = 14.sp, color = look.soft) }
             action?.let { Words(it, onClick = onAction) }
             more?.invoke()
         }
@@ -123,7 +123,7 @@ internal fun BookmarksPage(way: Way) {
             items(found, { it.id }) { m ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { b.open(m.url); way.page() }.semantics(mergeDescendants = true) { }.padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                        Shot(null, m.url); Column { Say(m.title, size = 16.sp, weight = FontWeight.SemiBold, lines = 1); Say(Pages.site(m.url), size = 13.5.sp, color = look.soft, lines = 1) }
+                        Shot(null, m.url, 48); Column { Say(m.title, size = 16.sp, weight = FontWeight.SemiBold, lines = 1); Say(Pages.site(m.url), size = 13.5.sp, color = look.soft, lines = 1) }
                     }
                     Tap("more", "More for ${m.title}") { asked = m }
                 }
@@ -219,7 +219,7 @@ private val Answers = listOf(
     "A site can’t prove who it is" to "Its certificate is missing, old or wrong. Browser doesn’t open it, because someone could be pretending to be that site. It is usually fixed within a day or two.",
     "A video won’t play" to "Some paid video services check the phone first. When Browser asks, allow protected video for that site.",
     "Where do my downloads go?" to "To your phone’s Downloads folder. If one stops, tap Resume. Browser has to stay open while it saves a file.",
-    "What does Browser send to GoreeCloud?" to "Nothing. There are no statistics and no accounts. Websites and your search engine see only what you send them.",
+    "What does Browser send, and to whom?" to "Nothing to GoreeCloud. There are no statistics and no accounts. Websites and your search engine see only what you send them. The engine fetches its tracker and security lists from Mozilla.",
     "How do I move my bookmarks here?" to "Save them as a file in your other browser. Then open Bookmarks here and tap Bring in a file.",
 )
 
@@ -289,7 +289,7 @@ internal fun AboutPage(way: Way) {
     BackHandler { way.to(Screen.Settings) }
     val built = remember { runCatching { java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).parse(BuildConfig.ENGINE.substringAfterLast('.').take(8))!!.time }.getOrDefault(0L) }
     val age = ((System.currentTimeMillis() - built) / DAY).coerceAtLeast(0)
-    LazyColumn(Modifier.fillMaxSize().background(look.bg)) {
+    LazyColumn(Modifier.fillMaxSize().background(look.bg).aboveButtons()) {
         item {
             Box(Modifier.fillMaxWidth().height(280.dp)) {
                 Landscape(look.dark, Modifier.fillMaxWidth().height(236.dp), "M-10 480C100 440 240 500 400 440")

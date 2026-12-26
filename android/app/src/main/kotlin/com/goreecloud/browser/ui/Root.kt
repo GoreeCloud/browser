@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -83,7 +84,8 @@ private fun SystemBars(way: Way, dark: Boolean) {
     val private = b.current?.private == true
     val setup = !b.settings.ready
     val darkTop = when { setup -> way.step == 3; dark || way.screen == Screen.Rewind || way.privateList -> true; way.screen == Screen.Page && private -> b.current?.url.isNullOrEmpty() || way.typing; else -> false }
-    val darkBottom = setup || darkTop
+    // New Tab ends in dark hills, by day too.
+    val darkBottom = setup || darkTop || (way.screen == Screen.Page && !way.typing && b.current?.url.isNullOrEmpty())
     SideEffect {
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         bars.isAppearanceLightStatusBars = !darkTop
@@ -145,14 +147,19 @@ private fun PageArea(way: Way, tab: Tab?) {
         if (!b.back()) b.current?.let { b.close(listOf(it)) }
     }
     BackHandler(shown && b.fullscreen) { tab?.session?.exitFullScreen() }
+    // A question or a search on one page has nothing to say about the next.
+    LaunchedEffect(tab, tab?.url) { way.blocked = false; way.finding = false }
     // Everything here stays put while another page covers it, but a screen reader must not wander into it.
     Box(Modifier.fillMaxSize().then(if (shown && !way.typing && !way.menu) Modifier else Modifier.clearAndSetSemantics { })) {
         if (onPage) {
-            Box(Modifier.fillMaxSize().then(if (b.fullscreen) Modifier else Modifier.statusBarsPadding().imePadding())) {
-                AndroidView({ context -> GeckoView(context).also { it.coverUntilFirstPaint(android.graphics.Color.WHITE); way.view = it } }, Modifier.fillMaxSize(),
+            Box(Modifier.fillMaxSize().then(if (b.fullscreen) Modifier else Modifier.statusBarsPadding().aboveButtons().imePadding())) {
+                // Compose keeps the layout signal from the engine that tells it where the page sits on screen. Without
+                // that, a screen reader looks for everything on the page a little too high.
+                fun placed(view: GeckoView?) { view?.gatherTransparentRegion(null) }
+                AndroidView({ context -> GeckoView(context).also { it.coverUntilFirstPaint(android.graphics.Color.WHITE); way.view = it } }, Modifier.fillMaxSize().onGloballyPositioned { placed(way.view) },
                     onRelease = { it.releaseSession(); if (way.view === it) way.view = null }) { view ->
                     val session = tab.session
-                    if (view.session !== session) { view.releaseSession(); session?.let(view::setSession) }
+                    if (view.session !== session) { view.releaseSession(); session?.let(view::setSession); view.post { placed(view) } }
                     view.setDynamicToolbarMaxHeight(if (b.fullscreen) 0 else barHeight)
                     // Zero means the bar is fully there. A negative number says how far it has moved out of the way.
                     view.setVerticalClipping(if (!b.fullscreen && !b.barShown) -barHeight else 0)
@@ -163,7 +170,7 @@ private fun PageArea(way: Way, tab: Tab?) {
 
         val hidden = b.fullscreen || (onPage && !b.barShown && tab.problem == null && !way.finding)
         AnimatedVisibility(!hidden && !way.typing, Modifier.align(Alignment.BottomCenter), slideInVertically { it }, slideOutVertically { it }) {
-            Column(Modifier.onSizeChanged { barHeight = it.height }.navigationBarsPadding().imePadding().padding(start = 12.dp, end = 12.dp, bottom = 10.dp).widthIn(max = 560.dp)) {
+            Column(Modifier.aboveButtons().onSizeChanged { barHeight = it.height }.navigationBarsPadding().imePadding().padding(start = 12.dp, end = 12.dp, bottom = 10.dp).widthIn(max = 560.dp)) {
                 if (way.finding && onPage) FindBar(way, tab) else {
                     if (shown && onPage && tab.problem == null) Tip(way)
                     Bar(way, tab)
@@ -194,7 +201,7 @@ private fun Bar(way: Way, tab: Tab?) {
             val state = when { !page -> "Search or type an address"; tab.problem != null -> "Didn’t open"; tab.loading -> "Loading"; tab.secure -> "Secure"; else -> "Not secure" }
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button) { way.typing = true }
-                    .clearAndSetSemantics { contentDescription = if (page) "$state. ${Pages.site(tab.url)}. Change address" else "Search or type an address"; role = Role.Button; onClick { way.typing = true; true } }
+                    .clearAndSetSemantics { contentDescription = if (page) "$state. ${Pages.site(tab.url)}. Change address" else if (tab?.private == true) "Search privately" else "Search or type an address"; role = Role.Button; onClick { way.typing = true; true } }
                     .padding(start = 16.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically,
             ) {
                 Glyph(when { tab?.private == true && !page -> "mask"; !page -> "search"; tab.problem != null -> "warn"; tab.secure -> "lock"; else -> "open" }, c.link, 18.dp, weight = 2f)

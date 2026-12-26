@@ -101,16 +101,25 @@ def screen():
         text = shell("cat /sdcard/w.xml")
         if "<hierarchy" in text:
             root = Node(ET.fromstring(text[text.index("<hierarchy"):]), None)
+            # The emulator's own parts can freeze and cover the app. Browser itself is checked at the end.
+            wait = "responding" in text and PACKAGE not in text and find("Wait", root, exact=True)
+            if wait: shell(f"input tap {(wait.box[0] + wait.box[2]) // 2} {(wait.box[1] + wait.box[3]) // 2}"); time.sleep(2); continue
             if PACKAGE in text: return root
         time.sleep(1)
     raise RuntimeError("The screen could not be read")
 
 
 def find(label, root=None, exact=False):
-    for n in (root or screen()).all():
-        for t in (n.text, n.name):
-            if t and (t == label if exact else label.lower() in t.lower()): return n
-    return None
+    """The smallest match, because the space around a sheet is also a way to close it."""
+    found = [n for n in (root or screen()).all() if any(t and (t == label if exact else label.lower() in t.lower()) for t in (n.text, n.name))]
+    return min(found, key=lambda n: (n.box[2] - n.box[0]) * (n.box[3] - n.box[1]) or 1e9, default=None)
+
+
+def reach(label, exact=False):
+    """Scrolls down until it is on screen."""
+    for _ in range(6):
+        if find(label, exact=exact): return
+        shell("input swipe 500 1500 500 700 250"); time.sleep(.8)
 
 
 def tap(label, exact=False, seconds=12):
@@ -160,7 +169,7 @@ def setup():
     shot("Setup1"); inspect("Setup 1")
     tap("Set up", exact=True); seen("Make it yours"); shot("Setup2"); inspect("Setup 2")
     check("Startpage is the starting search engine", find("Startpage"))
-    tap("Search with Startpage"); check("The engines can be compared", find("Brave Search") and find("Your own GoreeCloud Search")); shot("Engines"); tap("Brave Search")
+    tap("Search with Startpage"); seen("Brave Search"); check("The engines can be compared", find("Brave Search") and find("Your own GoreeCloud Search")); shot("Engines"); tap("Brave Search")
     check("Another engine can be picked", seen("Search with Brave Search", 5))
     tap("Search with Brave"); tap("Startpage", exact=True)
     tap("Next", exact=True); check("The last step says what is kept", seen("It all stays on this phone")); shot("Setup3"); inspect("Setup 3")
@@ -197,7 +206,8 @@ def questions():
     tap("Don’t share"); check("No means no", until(lambda: tab()["title"] == "no 1", 8), tab()["title"])
     tap("Start", exact=True); check("A page's question is shown", seen("Start the walk now?")); shot("Question"); tap("OK", exact=True)
     check("The page gets the answer", until(lambda: tab()["title"] == "answer true", 8), tab()["title"])
-    tap("Short"); check("A list opens as a sheet", seen("Pick one")); tap("Long", exact=True); check("The choice arrives", until(lambda: tab()["title"] == "chose Long", 8), tab()["title"])
+    list_ = until(lambda: next((n for n in screen().all() if n.el.get("class") == "android.widget.Spinner"), None), 8)
+    shell(f"input tap {(list_.box[0] + list_.box[2]) // 2} {(list_.box[1] + list_.box[3]) // 2}"); check("A list opens as a sheet", seen("Pick one")); tap("Long", exact=True); check("The choice arrives", until(lambda: tab()["title"] == "chose Long", 8), tab()["title"])
 
 
 def downloads():
@@ -220,7 +230,7 @@ def private():
     check("Private tabs stay out of screenshots", len(black) < 60_000, len(black))
     control("settings", privateScreenshots=True); time.sleep(1); shot("Private")
     control("settings", privateScreenshots=False)
-    tap("Search privately"); shell(f"input text 'localhost:{PORT}/again'"); shell("input keyevent 66"); loaded("/again")
+    tap("Search privately"); time.sleep(1); shell(f"input text 'localhost:{PORT}/again'"); shell("input keyevent 66"); loaded("/again")
     check("Private pages leave no trail", control("status")["visits"] == visits)
     tap("Tabs, "); check("Private tabs have their own list", find("Private, 1")); tap("Close all", exact=True)
     check("Closing them leaves nothing", not any(t["private"] for t in control("status")["tabs"]))
@@ -258,13 +268,10 @@ def own_pages(mode):
     for item, there in (("Downloads", "Saved in your phone"), ("Bookmarks", "Find a bookmark"), ("Settings", "Find a setting")):
         tap("Menu", exact=True); tap(item, exact=True); check(f"{item} opens, {mode}", seen(there)); shot(f"{item}-{mode}"); inspect(f"{item}, {mode}")
         if item != "Settings": back()
-    tap("Your server or OpenRouter"); check(f"The AI page opens, {mode}", seen("OpenRouter")); shot(f"AI-{mode}"); back()
-    tap("Screenshots. Change"); check(f"The screenshot page opens, {mode}", seen("Allow until I leave")); shot(f"Screenshots-{mode}"); back()
+    reach("Your server or OpenRouter"); tap("Your server or OpenRouter"); check(f"The AI page opens, {mode}", seen("OpenRouter")); shot(f"AI-{mode}"); back()
+    reach("Screenshots. Change"); tap("Screenshots. Change"); check(f"The screenshot page opens, {mode}", seen("Allow until I leave")); shot(f"Screenshots-{mode}"); back()
     for item, there in (("Help", "What do you need?"), ("Report a problem", "What went wrong?"), ("About", "Engine age")):
-        for _ in range(4):
-            if find(item, exact=True): break
-            shell("input swipe 500 1700 500 700 250"); time.sleep(.8)
-        tap(item, exact=True); check(f"{item} opens, {mode}", seen(there)); shot(f"{item.replace(' ', '')}-{mode}"); inspect(f"{item}, {mode}"); back()
+        reach(item, exact=True); tap(item, exact=True); check(f"{item} opens, {mode}", seen(there)); shot(f"{item.replace(' ', '')}-{mode}"); inspect(f"{item}, {mode}"); back()
     back()
 
 

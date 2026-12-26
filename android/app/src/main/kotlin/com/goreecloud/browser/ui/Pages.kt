@@ -320,7 +320,7 @@ internal fun RewindPage(way: Way) {
     var opened by remember { mutableStateOf(setOf("Today")) }
     val shown = if (days.keys.none { it in opened }) opened + days.keys.take(1) else opened
     CompositionLocalProvider(LocalLook provides Dark) {
-        LazyColumn(Modifier.fillMaxSize().background(Dark.bg)) {
+        LazyColumn(Modifier.fillMaxSize().background(Dark.bg).aboveButtons()) {
             item {
                 Box(Modifier.fillMaxWidth().height(214.dp)) {
                     Landscape(true, Modifier.fillMaxSize(), "M-10 456C100 430 220 466 400 436", pines = listOf(Pine(330f, 408f, 1f), Pine(356f, 416f, 1.2f)))

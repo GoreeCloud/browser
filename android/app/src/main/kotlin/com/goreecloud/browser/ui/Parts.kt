@@ -78,11 +78,18 @@ internal fun Tap(glyph: String, name: String, modifier: Modifier = Modifier, col
     Box(modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = name }, Alignment.Center) { Glyph(glyph, color, size) }
 }
 
+/** Three navigation buttons get a strip of their own, so nothing scrolls under them. A thin gesture line may float. */
+@Composable
+internal fun Modifier.aboveButtons(): Modifier {
+    val strip = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().takeIf { it > 30.dp } ?: 0.dp)
+    return padding(strip).consumeWindowInsets(strip)
+}
+
 /** A page of Browser's own, with its title and a way back. */
 @Composable
 internal fun Sheetless(title: String, onBack: () -> Unit, sub: String? = null, action: (@Composable () -> Unit)? = null, scroll: Boolean = true, bottom: Dp = 24.dp, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(look.bg).statusBarsPadding().imePadding().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
+    Column(Modifier.fillMaxSize().background(look.bg).statusBarsPadding().aboveButtons().imePadding().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Tap("back", "Back", color = look.fg, size = 24.dp, onClick = onBack)
             Title(title, Modifier.weight(1f).padding(start = 2.dp))
@@ -118,11 +125,16 @@ internal class Pick(val text: String, val name: String = text, val onClick: () -
 @Composable
 internal fun Sentence(vararg bits: Bit, size: TextUnit = 17.sp, plain: Color = look.fg, pick: Color = look.link) {
     FlowRow(verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
-        bits.forEach { bit ->
+        // A full stop or comma stays with the choice before it, never alone on the next line.
+        val mark = Regex("^[.,:]\\s*")
+        bits.forEachIndexed { i, bit ->
             when (bit) {
-                is Plain -> Regex("\\S+\\s*").findAll(bit.text).forEach { Say(it.value, size = size, color = plain) }
-                is Pick -> Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = bit.onClick).semantics { contentDescription = bit.name }, Alignment.Center) {
-                    Say(bit.text, Modifier.clearAndSetSemantics { }.drawBehind { drawLine(pick, Offset(0f, this.size.height), Offset(this.size.width, this.size.height), 2.dp.toPx()) }, size, pick, FontWeight.Bold)
+                is Plain -> Regex("\\s*\\S+\\s*").findAll(if (i > 0 && bits[i - 1] is Pick) bit.text.replace(mark, "") else bit.text).forEach { Say(it.value, size = size, color = plain) }
+                is Pick -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f, false).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = bit.onClick).semantics { contentDescription = bit.name }, Alignment.Center) {
+                        Say(bit.text, Modifier.clearAndSetSemantics { }.drawBehind { drawLine(pick, Offset(0f, this.size.height), Offset(this.size.width, this.size.height), 2.dp.toPx()) }, size, pick, FontWeight.Bold)
+                    }
+                    (bits.getOrNull(i + 1) as? Plain)?.let { mark.find(it.text)?.value }?.let { Say(it, size = size, color = plain) }
                 }
             }
         }

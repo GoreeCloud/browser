@@ -238,12 +238,14 @@ def dns():
     check("Control: ordinary DNS shows the name", "example.com" in before)
     began = len(list(packets(args.capture)))
     restart(clear_tabs=True, secureDns="https://dns.quad9.net/dns-query")
-    control("open", url="https://example.org/")
+    control("open", url="https://example.net/")
     status = settled()
     time.sleep(3)
     check("With encrypted DNS the page still opens", status and status["tabs"][status["selected"]]["secure"], status and status["tabs"][status["selected"]]["problem"])
-    seen = looked_up("example.org", "dns.quad9.net")
-    check("With encrypted DNS the name is hidden", "example.org" not in seen, sorted(seen))
+    seen = looked_up("example.net", "dns.quad9.net")
+    check("With encrypted DNS the name is hidden", "example.net" not in seen, sorted(seen))
+    extra = [n for n in names_seen() if re.search(r"telemetry|portal-detection|push[.]services|location[.]services|cloudflare-dns|incoming[.]", n)]
+    check("The engine sends no statistics and runs no checks of its own", not extra, extra)
     facts["dns packets"] = [began, len(list(packets(args.capture)))]
 
 

@@ -127,7 +127,7 @@ private val Glyphs = mapOf(
     "pin" to "M12 21s6-6 6-11a6 6 0 0 0-12 0c0 5 6 11 6 11zM10 10a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
     "mask" to "M3 9c3-2 6-2 9 0 3-2 6-2 9 0 0 6-3 8-5 8-2 0-3-3-4-3s-2 3-4 3c-2 0-5-2-5-8z",
     "file" to "M7 3h7l4 4v14H7zM14 3v4h4", "folder" to "M3 7h6l2 2h10v10H3z", "reload" to "M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5",
-    "warn" to "M12 4l9 16H3zM12 10v4M12 17v.2", "receipt" to "M6 3h12v18l-3-2-3 2-3-2-3 2zM9.5 8h5M9.5 12h5", "more" to "M12 6v.1M12 12v.1M12 18v.1",
+    "warn" to "M12 4l9 16H3zM12 10v4M12 17v.2", "receipt" to "M6 3h12v18l-3-2-3 2-3-2-3 2zM9.5 8h5M9.5 12h5", "more" to "M10.9 5.5a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0-2.2 0M10.9 12a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0-2.2 0M10.9 18.500a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0-2.2 0",
     "camera" to "M4 8h4l2-3h4l2 3h4v11H4zM9 13a3 3 0 1 0 6 0a3 3 0 1 0-6 0", "mic" to "M12 4a3 3 0 0 1 3 3v4a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v3",
     "home" to "M4 11l8-7 8 7v9H4zM10 20v-6h4v6", "copy" to "M9 9h11v11H9zM15 9V4H4v11h5", "up" to "M6 14l6-6 6 6", "low" to "M6 10l6 6 6-6",
 )

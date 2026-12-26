@@ -116,7 +116,7 @@ class Browser private constructor(val context: Context) {
             if (options.secureDns.isNotEmpty()) {
                 trustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_ONLY)
                 trustedRecursiveResolverUri(options.secureDns)
-            }
+            } else trustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_DISABLED)
         }
         .build())
     val downloads: Downloads
@@ -128,7 +128,8 @@ class Browser private constructor(val context: Context) {
         apply()
         forgetOnce()
         watchNetwork()
-        if (guarded) guard() else { if (once.getBoolean("guarded", false)) unguard(); ready = true }
+        quiet()
+        if (guarded) guard() else if (once.getBoolean("guarded", false)) unguard() else begin()
         current?.let(::wake)
     }
 
@@ -256,9 +257,10 @@ class Browser private constructor(val context: Context) {
             if (saved != null && saved.isNotEmpty()) session.restoreState(saved)
             else session.load(GeckoSession.Loader().uri(tab.url).flags(if (guarded) GeckoSession.LOAD_FLAGS_REPLACE_HISTORY else GeckoSession.LOAD_FLAGS_NONE))
         }
-        if (!guarded) return load()
         val place = {
-            if (tab.session === session) { placing[tab.id] = load; session.loadUri("$bindPage#${tab.space}/${tab.id}") }
+            if (tab.session !== session) Unit
+            else if (!guarded) load()
+            else { placing[tab.id] = load; session.loadUri("$bindPage#${tab.space}/${tab.id}") }
         }
         if (ready) place() else waiting.add(place)
     }
@@ -358,9 +360,17 @@ class Browser private constructor(val context: Context) {
         session.permissionDelegate = Permissions(this, tab)
     }
 
-    /** A page finished loading: it becomes a stop on the trail and a moment in Rewind. */
+    /**
+     * A page finished loading: it becomes a stop on the trail and a moment in Rewind. The engine also calls its own
+     * error page finished, so this looks again a moment later and leaves out pages that never opened.
+     */
     private fun arrived(tab: Tab) {
-        if (tab.private || !Pages.isWeb(tab.url) || tab.problem != null) return
+        val url = tab.url
+        main.postDelayed({ if (tab.url == url && tab in tabs) stop(tab) }, 500)
+    }
+
+    private fun stop(tab: Tab) {
+        if (tab.private || !Pages.isWeb(tab.url) || tab.problem != null || tab.loading) return
         val now = System.currentTimeMillis()
         visits = Trail.visited(visits, Visit(now, tab.name, tab.url))
         val list = visits
@@ -579,11 +589,29 @@ class Browser private constructor(val context: Context) {
         if (options.testWorkers) on("dom.serviceWorkers.testing.enabled") else off("dom.serviceWorkers.testing.enabled")
     }
 
-    /** The last Space with a proxy is gone, so the phone's own connection counts again. */
+    /** The last Space with a proxy is gone, so the phone's own connection counts again. The guard leaves first. */
     @OptIn(ExperimentalGeckoViewApi::class)
     private fun unguard() {
-        guardPreferences().forEach { GeckoPreferenceController.clearGeckoUserPref(it.pref) }
-        once.edit().remove("guarded").apply()
+        val failed = { e: Throwable? -> guards.put("problem", "$e"); Unit }
+        val controller = runtime.webExtensionController
+        controller.list().accept({ all ->
+            val guard = all?.find { it.id == EXTENSION_ID }
+            fun clear() {
+                guardPreferences().forEach { GeckoPreferenceController.clearGeckoUserPref(it.pref) }
+                once.edit().remove("guarded").apply()
+                begin()
+            }
+            if (guard == null) clear() else controller.uninstall(guard).accept({ clear() }, { failed(it) })
+        }, { failed(it) })
+    }
+
+    private fun begin() { ready = true; waiting.toList().also { waiting.clear() }.forEach { it() } }
+
+    /** Turns off what the engine would fetch for itself and Browser has no use for. Tracker lists still come from Mozilla. */
+    @OptIn(ExperimentalGeckoViewApi::class)
+    private fun quiet() {
+        val off = listOf("network.connectivity-service.enabled", "network.captive-portal-service.enabled", "browser.region.update.enabled", "dom.push.connection.enabled")
+        GeckoPreferenceController.setGeckoPrefs(off.map { SetGeckoPreference.setBoolPref(it, false, PREF_BRANCH_USER) })
     }
 
     private fun connect(extension: WebExtension) {
@@ -601,7 +629,7 @@ class Browser private constructor(val context: Context) {
 
     private fun heard(message: JSONObject) {
         when (message.getString("type")) {
-            "ready" -> { ready = true; waiting.toList().also { waiting.clear() }.forEach { it() } }
+            "ready" -> begin()
             "bound" -> placing.remove(message.getString("key"))?.let { if (message.getBoolean("ok")) it() }
         }
     }
