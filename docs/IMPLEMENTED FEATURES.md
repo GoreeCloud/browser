@@ -8,7 +8,7 @@ A feature is listed here only when a test drives it in the real app.
 | --- | --- |
 | Setup | Goes through all three steps, changes the search engine and back, and checks that setup is not shown again |
 | Address bar | Opens a typed address. Suggests open tabs, bookmarks and earlier pages from the phone. Nothing typed is sent before Search is pressed |
-| Home | Shows today's pages as stops on a trail. Opens from the menu |
+| Home | Shows today's pages as stops on a trail. Opens from the button beside the address, and from the menu |
 | New Tab | Adds a place to the signpost, opens it, changes one, removes one, and brings back what was just closed |
 | Two bars that step aside | Both leave while scrolling down and return with a small move up, on websites and in a long list. A website starts under the top bar, and what it pins to the bottom stays above the lower one |
 | Own animations | Plays all three, slowed down, by day and by night, and checks that the page is there at the end. They do not play when animations are off |

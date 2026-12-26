@@ -36,6 +36,7 @@ import com.goreecloud.browser.engine.Ask
 import com.goreecloud.browser.engine.Reply
 import com.goreecloud.browser.engine.Want
 import com.goreecloud.ui.material3.GoreeSecretScreen
+import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.DateTimePrompt.Type
 
 @Composable
@@ -83,7 +84,8 @@ internal fun MenuSheet(way: Way) {
             Item("star", "Bookmarks") { way.to(Screen.Bookmarks) }
             if (page) Item("desk", "Desktop site", if (tab.desktop) "On" else "Off") { away(); b.desktop(!tab.desktop) }
             Item("mask", "New private tab") { way.newTab(private = true) }
-            Item("gear", "Settings") { way.to(Screen.Settings) }
+            val start = rememberCoroutineScope()
+            Item("gear", "Settings") { start.launch { way.settings.scrollTo(0) }; way.to(Screen.Settings) }
         }
         NavBar(way, tab, Modifier.align(Alignment.BottomCenter).navPlace(), glass = false, on = "Menu", private = if (way.screen == Screen.Tabs) way.privateList else tab?.private == true)
     }

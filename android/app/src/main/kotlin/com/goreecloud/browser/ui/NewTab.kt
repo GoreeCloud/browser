@@ -184,7 +184,7 @@ internal fun NewTabPage(way: Way) {
                     if (b.places.size < Places.MOST) Arm(b.places.size, room, "Add a place", "Up to six", "Add a place", if (dark) Color(0xFF24406B) else Color(0xFF2A5EA6), Navy, if (dark) Gold else Color.White, Color.White, glyph = "plus") { way.adding = "" }
                 }
             }
-            Spacer(Modifier.height(104.dp)); Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(60.dp)); Spacer(Modifier.weight(1f))
             if (closed != null) {
                 val name = if (closed.pages.size == 1) closed.page.title.ifEmpty { Pages.site(closed.page.url) } else "${closed.pages.size} tabs"
                 Row(Modifier.padding(horizontal = 24.dp).fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(24.dp)).background(if (dark) Color(0xFF1D3C6B) else Navy).clickable(role = Role.Button) { way.rewind(closed) }

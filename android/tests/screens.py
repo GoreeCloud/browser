@@ -122,7 +122,7 @@ def find(label, root=None, exact=False):
 
 def reach(label, exact=False):
     """Scrolls down until it is on screen."""
-    for _ in range(6):
+    for _ in range(12):
         if find(label, exact=exact): return
         shell("input swipe 500 1500 500 700 250"); time.sleep(.8)
 
@@ -149,6 +149,7 @@ def inspect(name, root=None):
         if not n.clickable or n.el.get("package") != PACKAGE or "gecko" in n.el.get("class", "").lower(): continue
         w, h = (n.box[2] - n.box[0]) / DENSITY, (n.box[3] - n.box[1]) / DENSITY
         if w <= 0 or h <= 0: continue
+        if not n.words().strip() and n.box[3] > EDGE: continue  # half of it is still below the edge
         # A row that is cut off by an edge of the screen, or of a list, can't be measured. It counts once it has been scrolled into view.
         if h < 43 and (n.box[1] <= 2 or n.box[3] >= EDGE - 2 or any(up.el.get("scrollable") == "true" and (n.box[1] <= up.box[1] + 2 or n.box[3] >= up.box[3] - 2) for up in above(n))): continue
         if not n.words().strip(): bad.append(f"no name at {n.box}")
@@ -320,6 +321,7 @@ def places():
     tap("library.example") if find("library.example") else tap("Address", exact=True); shell(f"input text localhost:{PORT}/again"); time.sleep(.6); shot("AddPlaceTyped"); check("The Add button stays above the keyboard", find("Add Localhost")); tap("Add Localhost")
     got = control("status")["places"]; check("The new place is on the signpost", len(got) == 5 and got[4]["url"].endswith("/again"), got); shot("FivePlaces")
     tap(f"localhost"); check("One tap goes there", loaded("/again"), tab()); tap("New Tab", exact=True); seen("Where to?")
+    tap("Home", exact=True); check("The Home button opens Home", seen("Today’s trail")); tap("New Tab", exact=True); seen("Where to?")
     tap("Edit", exact=True); tap("Change Harbor Library"); check("A place can be changed", seen("Change this place")); shot("ChangePlace"); inspect("Change a place"); tap("Remove", exact=True)
     check("And taken away", [p["title"] for p in control("status")["places"]][0] == "Overnight bread"); tap("Done", exact=True)
     tap("Bring back"); check("What was just closed comes back", until(lambda: "slowlight.example/low" in tab().get("url", ""), 10), tab())
@@ -333,8 +335,9 @@ def bars():
     check("The page starts under the top bar", first and first[1] >= top[3], (top, first)); check("What a website pins to the bottom stays above the lower bar", pinned and pinned[3] <= nav[1] + 4, (nav, pinned)); shot("Pinned")
     shell("input swipe 500 1500 500 900 300"); time.sleep(1.5); check("The bars are gone", not find("All Tabs")); print("INFO", screen().words()[:300]); pinned = edge("Pinned to the bottom"); check("Pinned things move down with the bar", pinned and pinned[3] > nav[3], (nav, pinned)); shot("PinnedAway")
     for _ in range(9): shell("input swipe 500 1900 500 300 90")
-    time.sleep(2); calm = [bool(find("All Tabs")) for _ in range(4)]; check("The bars stay calm at the end of a page", len(set(calm)) == 1, calm); shot("PinnedEnd"); check("The last line can be read", find("Last line of the page"))
+    time.sleep(2); calm = [bool(find("All Tabs")) for _ in range(4)]; check("The bars stay calm at the end of a page", len(set(calm)) == 1, calm); shot("PinnedEnd"); print("INFO", screen().words()[:400]); check("The last line can be read", find("Last line of the page"))
     if not calm[0]: shell("input swipe 500 900 500 1200 200"); time.sleep(1)
+    check("The Home button is beside the address", (home := edge("Home")) and home[2] <= edge("Change address")[0], (home, edge("Change address")))
     check("A small move up brings both back", find("All Tabs") and find("Change address"))
     control("sample"); [control("open", url=f"{HOME}/again?{i}", select=False) for i in range(9)]; tap("All Tabs, "); seen("Select"); shell("input swipe 500 1600 500 700 200"); time.sleep(1); check("The bar steps aside in a long list", not find("New Tab", exact=True)); shot("TabsLong")
     shell("input swipe 500 900 500 1300 200"); time.sleep(1); check("And comes back there too", find("New Tab", exact=True)); back()
@@ -348,7 +351,7 @@ def moves():
         shell(f"cmd uimode night {'yes' if mode == 'dark' else 'no'}"); control("sample")
         slow["page"] = 5; shell("settings put global animator_duration_scale 6"); control("open", url=f"{HOME}/slow"); time.sleep(1.5); burst(f"open-{mode}", 2); loaded("/slow"); burst(f"land-{mode}", 5); slow["page"] = 0
         shell("settings put global animator_duration_scale 10"); control("sample"); tap("Menu", exact=True); tap("Bring back a tab"); tap("Overnight bread"); burst(f"rewind-{mode}", 9); time.sleep(6); check(f"The Rewind animation ends on the page, {mode}", seen("Change address", 25))
-        shell("svc wifi disable; svc data disable"); time.sleep(5); control("open", url="https://example.com/"); seen("No internet right now", 30); shot(f"Move-online-{mode}-start")
+        shell("svc wifi disable; svc data disable"); time.sleep(5); control("open", url=f"https://example.com/?{mode}"); check(f"The path ends at a signpost, {mode}", seen("No internet right now", 30)); shot(f"Move-online-{mode}-start")
         shell("settings put global animator_duration_scale 8; svc wifi enable; svc data enable"); until(lambda: not tab().get("problem"), 60, .2); burst(f"online-{mode}", 7); check(f"The page opens after the signpost, {mode}", until(lambda: "Example" in tab()["title"], 60))
     shell("settings put global animator_duration_scale 1"); control("open", url=f"{HOME}/story"); loaded("/story"); control("sample")
     tap("Menu", exact=True); tap("Bring back a tab"); n = find("Overnight bread"); shell(f"input tap {n.box[0] + 60} {n.box[1] + 20}"); time.sleep(3); check("At normal speed the animation is over in three seconds", find("Change address"))

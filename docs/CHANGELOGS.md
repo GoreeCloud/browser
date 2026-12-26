@@ -7,6 +7,7 @@
 - The address stays at the top, on Home, New Tab and websites. A bar at the bottom holds Back, Forward, New Tab, All Tabs and Menu. Both step aside while you read, and come back with a small move up.
 - Home shows today's trail. New Tab is now a page of its own: a signpost with up to six places you choose.
 - Settings has pictures, sliders and switches instead of sentences. Keeping pages for fewer days asks before anything is deleted.
+- A Home button sits left of the search bar.
 - Rewind is first in the menu.
 - Three animations of its own: opening a page, going back with Rewind, and coming back online. They stay still when the phone is set to remove animations.
 - After a break of more than four hours, Browser opens on Home, with "Pick up here" on the last page.

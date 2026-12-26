@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -49,6 +50,8 @@ class Way(val browser: Browser, val screenshots: GoreeScreenshots) {
     /** The question for a new arm on the signpost is open. It may start with a word about bookmarks just brought in. */
     var adding by mutableStateOf<String?>(null)
     var changing by mutableStateOf<Place?>(null)
+    /** Settings stays where it was while someone looks at a page behind it. */
+    val settings = ScrollState(0)
     /** The names of private tabs are on screen. */
     var privateList by mutableStateOf(false)
     var step by mutableIntStateOf(1)

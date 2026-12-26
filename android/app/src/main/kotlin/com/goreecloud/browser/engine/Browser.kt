@@ -356,16 +356,18 @@ class Browser private constructor(val context: Context) {
         }
         session.scrollDelegate = object : GeckoSession.ScrollDelegate {
             private var last = 0
-            private var turned = 0L
+            /** Where the page last changed direction, and how many times in a row it has moved on since. */
+            private var edge = 0
+            private var run = 0
             override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
-                if (tab !== current) return
-                val step = scrollY - last
-                val shown = if (scrollY < 40) true else if (step > 24) false else if (step < -24) true else return
+                if (tab !== current || scrollY == last) return
+                if (run != 0 && (scrollY > last) == (last > edge)) run++ else { edge = last; run = 1 }
                 last = scrollY
-                // Hiding the bars gives the page more room, and near its end that moves it a little by itself.
-                val now = SystemClock.uptimeMillis()
-                if (shown == barShown || (now - turned < 400 && scrollY >= 40)) return
-                barShown = shown; turned = now
+                // A finger moves the page in many small steps. One single jump is the page itself, making use of the
+                // room the bars just gave it, and says nothing about what someone wants.
+                if (scrollY < 40) barShown = true
+                else if (run >= 2 && scrollY - edge > 24) barShown = false
+                else if (run >= 2 && scrollY - edge < -24) barShown = true
             }
         }
         session.promptDelegate = Prompts(this, tab)

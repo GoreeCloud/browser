@@ -8,7 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -218,6 +218,7 @@ internal fun SettingsPage(way: Way) {
     var search by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf("") }
     var fewer by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(search.isEmpty()) { if (search.isNotEmpty()) way.settings.scrollTo(0) }
     BackHandler { if (search.isNotEmpty()) search = "" else way.page() }
     fun keep(days: Int) { s.rewindDays = days; b.apply() }
     val shots = way.screenshots.choices
@@ -300,7 +301,7 @@ internal fun SettingsPage(way: Way) {
     )
     val words = search.trim().lowercase().split(' ').filter { it.isNotEmpty() }
     val found = groups.map { g -> g to g.all.filter { r -> words.all { w -> w in g.title.lowercase() || w in g.find || w in r.find } } }.filter { it.second.isNotEmpty() }
-    val scroll = rememberScrollState()
+    val scroll = way.settings
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Column(Modifier.fillMaxSize().background(c.bg).aboveButtons().imePadding().verticalScroll(scroll)) {
         Box(Modifier.fillMaxWidth()) {

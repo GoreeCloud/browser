@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -63,18 +64,26 @@ internal fun screenReader(): Boolean {
 @Composable
 private fun Floating(glass: Boolean, color: Color, modifier: Modifier, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(28.dp)
-    if (glass) GoreeGlassSurface(modifier.fillMaxWidth(), shape, GoreeGlassDensity.Bar, 12.dp) { content() }
-    else Box(modifier.fillMaxWidth().shadow(12.dp, shape).clip(shape).background(color)) { content() }
+    if (glass) GoreeGlassSurface(modifier, shape, GoreeGlassDensity.Bar, 12.dp) { content() }
+    else Box(modifier.shadow(12.dp, shape).clip(shape).background(color)) { content() }
 }
 
-/** The address, always at the top. */
+/** Home, and the address beside it, always at the top. */
 @Composable
 internal fun TopBar(way: Way, tab: Tab?, awake: Boolean, modifier: Modifier = Modifier) {
     val private = tab?.private == true
     val page = tab != null && tab.url.isNotEmpty()
     val c = if (private) Dark else look
     val lit = page && tab.problem == null && way.browser.settings.tip == 0
-    Floating(!page && !private, if (lit) c.pick else c.bar, modifier.statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp).widthIn(max = 560.dp)) {
+    val glass = !page && !private
+    Row(modifier.statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp).widthIn(max = 560.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+      Floating(glass, c.bar, Modifier.size(56.dp)) {
+        val here = glass && way.home
+        Box(Modifier.fillMaxSize().clickable(role = Role.Button) { way.goHome() }.clearAndSetSemantics { contentDescription = "Home"; role = Role.Button; if (here) selected = true; onClick { way.goHome(); true } }.padding(6.dp).background(if (here) c.pick else Color.Transparent, CircleShape), Alignment.Center) {
+            Glyph("home", c.fg, 23.dp)
+        }
+      }
+      Floating(glass, if (lit) c.pick else c.bar, Modifier.weight(1f)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             val ask = if (private) "Search privately" else "Search or type an address"
             val state = when { !page -> ""; tab.problem != null -> "Didn’t open"; tab.loading -> "Loading"; tab.secure -> "Secure"; else -> "Not secure" }
@@ -100,6 +109,7 @@ internal fun TopBar(way: Way, tab: Tab?, awake: Boolean, modifier: Modifier = Mo
             } else if (!page && !private) { Tap("mask", "New private tab", color = c.fg, size = 21.dp) { way.newTab(private = true) }; Spacer(Modifier.width(4.dp)) }
             else if (page) Spacer(Modifier.width(8.dp))
         }
+      }
     }
 }
 
@@ -113,7 +123,7 @@ internal fun NavBar(way: Way, tab: Tab?, modifier: Modifier = Modifier, glass: B
     // Five names share the width of a phone, so they grow with the text size only as far as they fit.
     val scale = LocalDensity.current.fontScale
     val size = (11.5f * minOf(scale, 1.25f) / scale).sp
-    Floating(glass && !private, c.bar, modifier) {
+    Floating(glass && !private, c.bar, modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(6.dp).semantics { isTraversalGroup = true }) {
             @Composable fun place(name: String, said: String = name, can: Boolean = true, lit: Boolean = false, go: () -> Unit, picture: @Composable (Color) -> Unit) = Column(
                 Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(20.dp)).background(if (lit) c.pick else Color.Transparent).clickable(can, role = Role.Button, onClick = go)
