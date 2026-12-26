@@ -1,6 +1,6 @@
 # Roadmap
 
-Milestone 0 is under way. [Results so far](MILESTONE-0.md).
+Milestone 0 is done for Android, and **0.1 for Android is being tested**. Linux is paused after its [engine proof](MILESTONE-0.md) until Android is ready.
 
 Milestones finish when their proof exists. I set no dates. Android goes first in each one.
 
@@ -27,7 +27,7 @@ Later: Windows, a TV version, and a Servo experiment.
 | The scope is now as large as a commercial browser's | Each milestone is useful by itself. The extensions platform comes last, because everything else works without it |
 | Vault, Bookmarks and Open Sync are not ready | Browser waits for each one's own checks instead of building a temporary copy |
 | A password manager is the most attractive target in the browser | It opens only with a fingerprint or passphrase, runs apart from web pages, and gets its own security review |
-| Keeping up with engine updates is a permanent job | Automate it in 0.1, not later |
+| Keeping up with engine updates is a permanent job | A daily check compares the engine with Mozilla's newest release and opens an issue when it falls behind |
 | Google's Android developer verification starts expanding in January 2027 | Registration is planned, but not for the first builds. Until then, builds install over ADB, or after Android's one-time setup with a 24-hour wait |
 | The official Linux engine cannot play H.264 or AAC | Choose another engine package or build before 0.1 |
 | Paid video services may not play on Linux | Qt leaves that part out. Browser says so |
@@ -36,7 +36,7 @@ Later: Windows, a TV version, and a Servo experiment.
 
 | Document control | Value |
 | --- | --- |
-| Status | Milestone 0 |
-| Internal document revision | rev.4 |
+| Status | Android 0.1 in testing |
+| Internal document revision | rev.5 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-25T22:15:26-06:00 |
+| Last edited | 2026-12-26T04:57:01-06:00 |

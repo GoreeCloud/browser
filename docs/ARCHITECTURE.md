@@ -1,6 +1,6 @@
 # Architecture
 
-> Tested in [milestone 0](MILESTONE-0.md). The decision to go on is still open.
+> Tested in [milestone 0](MILESTONE-0.md). Android goes first. Linux is paused after its engine proof.
 
 ## Engine decision
 
@@ -45,12 +45,26 @@ Android: Kotlin + Jetpack Compose         Linux: Qt Quick 6.12 + C++
 | Reuse | Lite Browser's `core`: link routing, certificate pins, private-address rules, blocklists and the isolation proof |
 | Built-in products | Vault, Bookmarks and Open Sync are used as libraries inside Browser, with fixed versions. If a separate Vault app is installed, both open the same vault |
 | Extension host | One per platform, with one shared interface and one shared set of tests |
-| Storage | SQLite on each device. No server is needed |
+| Storage | On Android, small encrypted files written in the background. There are no searches that need a database yet. No server is needed |
 | Engine builds | Official prebuilt engines only. On Linux these cannot play H.264 or AAC, so this choice is under review |
 | Page sandbox | Browser checks it and opens no website without it. The Linux engine does not report when half of it is missing |
 | Half-written text | Android uses the engine's saved state. Linux reads and refills the fields itself, never secret ones |
 
 **Data model:** Space, Connection (DNS and proxy), Theme, Extension, Extension record, Tab, Moment (one Rewind entry), Visit, Receipt entry, Site rule, Permission, Approved certificate, Bookmark, Download.
+
+## The Android app
+
+| Folder in `android/app/src/main/kotlin/com/goreecloud/browser/` | Job |
+| --- | --- |
+| `core` | Rules without Android: addresses, search engines, Rewind, the trail, bookmark files. All unit tested |
+| `data` | The encrypted shelf, and the person's choices |
+| `engine` | The only part that talks to GeckoView: tabs, saving, permissions, questions, downloads, problems |
+| `ui` | Every screen, in Jetpack Compose |
+| `widget` | The two home screen widgets |
+
+**Saving:** the engine reports a page's history, place and typed text. Browser encrypts each version under a name made from its contents, so Rewind can keep many moments without copies. Unused ones are deleted.
+
+**Signing:** GitHub builds the app and does not sign it. No signing key ever reaches GitHub.
 
 ## Connection: proxy and DNS
 
@@ -62,7 +76,7 @@ Android: Kotlin + Jetpack Compose         Linux: Qt Quick 6.12 + C++
 
 | Document control | Value |
 | --- | --- |
-| Status | Engine proof |
-| Internal document revision | rev.2 |
+| Status | Android 0.1 in testing |
+| Internal document revision | rev.3 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-25T21:45:24-06:00 |
+| Last edited | 2026-12-26T04:57:01-06:00 |

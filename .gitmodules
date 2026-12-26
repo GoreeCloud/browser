@@ -1,0 +1,3 @@
+[submodule "third_party/gc-ui"]
+	path = third_party/gc-ui
+	url = https://github.com/GoreeCloud/gc-ui.git

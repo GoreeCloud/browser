@@ -10,3 +10,6 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Browser"
 include(":app")
+// GoreeCloud UI, pinned as a git submodule. Never edited here.
+include(":gc-ui-compose")
+project(":gc-ui-compose").projectDir = file("../third_party/gc-ui/android/material3-expressive/gc-ui-compose")

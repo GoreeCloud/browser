@@ -1,6 +1,6 @@
 # Integrations
 
-Nothing is connected yet.
+Android 0.1 uses GoreeCloud UI. Someone can also enter the address of their own GoreeCloud Search. Nothing else is connected yet.
 
 | System | Role in Browser | State today |
 | --- | --- | --- |
@@ -17,13 +17,13 @@ Also: Vault, Bookmarks, Search, Dispatch, Lite Browser, and a command line for o
 
 | Component | Use | Expected license, to be confirmed |
 | --- | --- | --- |
-| [GeckoView](https://mozilla.github.io/geckoview/) | Android web engine | MPL-2.0 |
+| [GeckoView](https://mozilla.github.io/geckoview/) | Android web engine | MPL-2.0, confirmed |
 | [Qt 6.12 and Qt WebEngine](https://doc.qt.io/qt-6/qtwebengine-index.html) | Linux interface and web engine | LGPL-3.0 or GPL, plus Chromium's licenses |
 | Open filter lists | Blocking | Varies by list |
 
 | Document control | Value |
 | --- | --- |
-| Status | Planning |
-| Internal document revision | rev.1 |
+| Status | Android 0.1 in testing |
+| Internal document revision | rev.2 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-23T15:27:18-06:00 |
+| Last edited | 2026-12-26T04:57:01-06:00 |
