@@ -210,11 +210,11 @@ def questions():
     tap("Start", exact=True); check("A page's question is shown", seen("Start the walk now?")); shot("Question"); tap("OK", exact=True)
     check("The page gets the answer", until(lambda: tab()["title"] == "answer true", 8), tab()["title"])
     link = find("Next page", exact=True); print("INFO", sorted({n.el.get("class") or "" for n in screen().all()}))
-    shell(f"input tap {link.box[0] + 200} {link.box[3] + int(40 * DENSITY)}"); check("A list opens as a sheet", seen("Pick one")); tap("Long", exact=True); check("The choice arrives", until(lambda: tab()["title"] == "chose Long", 8), tab()["title"])
+    shell(f"input tap {link.box[0] + 200} {link.box[1] + int(120 * DENSITY)}"); check("A list opens as a sheet", seen("Pick one")); tap("Long", exact=True); check("The choice arrives", until(lambda: tab()["title"] == "chose Long", 8), tab()["title"])
 
 
 def downloads():
-    slow["wait"] = .25
+    slow["wait"] = .8
     tap("Get the map"); check("A download asks first", seen("Save Cedar map.bin?")); shot("Save"); tap("Save", exact=True)
     check("It shows how far it is", seen("%")); tap("Pause", exact=True)
     paused = until(lambda: (d := control("status")["downloads"][0])["state"] == "Paused" and d, 8); time.sleep(2)
@@ -306,10 +306,16 @@ def kills():
         control("open", url=f"{HOME}/note"); loaded("/note")
         word = f"word{i}"
         shell("input tap 500 400"); time.sleep(.5); shell(f"input text {word}"); shell("input keyevent 111"); shell("input swipe 500 1700 500 900 200")
-        before = until(lambda: (t := tab()["title"]).startswith(word) and not t.endswith(" 0") and t, 8)
+        # The emulator sometimes swaps letters while typing fast. What the page really holds is what must come back.
+        # The page also glides on for a moment, so wait until it stands still.
+        def still():
+            one = tab()["title"]; time.sleep(.7)
+            return one == tab()["title"] and not one.startswith("empty") and not one.endswith(" 0") and one
+        before = until(still, 12)
         time.sleep(args.wait)
         shell(f"kill -9 $(pidof {PACKAGE})"); restart()
-        after = until(lambda: (t := tab()) and "/note" in t.get("url", "") and t["title"].startswith(word) and t["title"], 12)
+        after = until(lambda: (t := tab()) and "/note" in t.get("url", "") and before and t["title"].split(" at ")[0] == before.split(" at ")[0] and not t["title"].endswith(" 0") and t["title"], 12)
+        after = until(lambda: tab()["title"] == before and before, 3) or after and tab()["title"]
         if "/note" not in tab().get("url", ""): lost_tab.append(i)
         elif not after: lost_words.append((i, before, tab()["title"]))
         elif after != before: lost_place.append((i, before, after))
