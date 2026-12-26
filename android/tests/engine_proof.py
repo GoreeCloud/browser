@@ -315,6 +315,12 @@ def killed_page():
           [(t["live"], t["problem"]) for t in status["tabs"]] if status else "")
 
 
+def steady():
+    log = shell(f"logcat -d -T '{steady.since}' ActivityManager:E AndroidRuntime:E '*:S'", check=False)
+    bad = [l[:200] for l in log.splitlines() if PACKAGE in l and ("ANR in" in l or "Process: " in l)]
+    check("Browser never froze or crashed", not bad, bad)
+
+
 def permissions_used():
     listing = shell(f"dumpsys package {PACKAGE}")
     facts["permissions"] = sorted(set(re.findall(r"^\s+(android\.permission\.[A-Z_]+)", listing, re.M)))
@@ -342,6 +348,11 @@ def main():
     simple = [f"http://{home}:{net.WEB}/page/{i}" for i in range(1, 11)]
     real = [l.strip() for l in open(args.pages) if l.strip()] if args.pages else None
     steps = [("start", lambda: restart(clear_tabs=True, spaces={"personal": None}))]
+    if not args.phone:
+        # The emulator's own home screen can freeze and cover the page with a message.
+        # Those messages are hidden, and steady() checks that Browser itself never freezes or crashes.
+        shell("settings put global hide_error_dialogs 1; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
+        steady.since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     if args.capture:
         # The emulator records its mobile connection, not its Wi-Fi.
         shell("svc wifi disable; svc data enable; settings put global private_dns_mode off")
@@ -354,7 +365,7 @@ def main():
                   ("shared tabs", lambda: ten_tabs(real, "ten real pages, sites sharing processes", isolateSites=False))]
     steps += [("sandbox", sandbox)]
     if not args.phone:
-        steps.append(("killed", killed_page))
+        steps += [("killed", killed_page), ("steady", steady)]
     steps.append(("permissions", permissions_used))
     for name, step in steps:
         if args.only and name not in args.only.split(","):
