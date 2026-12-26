@@ -188,8 +188,9 @@ def recorded():
         check("Control: the recorder does see name lookups when they are direct", f"img-control.{net.ZONE}" in seen, sorted(seen))
         check("No name from a proxied Space is ever looked up outside its proxy", not looked_up(*names, f"both.{net.ZONE}"), sorted(looked_up(*names, f"both.{net.ZONE}")))
         zone = net.ZONE.split(".")[0].encode()
-        stray = [(p, dst, port) for p, _, dst, port, body in packets(args.capture)
-                 if port not in (53, net.HTTP_PROXY, net.SOCKS_PROXY, net.WEB, 5555) and any(s in body for s in (b"-work." + zone, b"-travel." + zone))]
+        # Traffic to a proxy, and the proxy's own replies, are where these names belong.
+        stray = [(p, dst, port) for p, source, dst, port, body in packets(args.capture)
+                 if not {source, port} & {net.HTTP_PROXY, net.SOCKS_PROXY} and any(s in body for s in (b"-work." + zone, b"-travel." + zone))]
         check("No other packet carries a proxied Space's names", not stray, stray[:5])
 
 
@@ -229,13 +230,17 @@ def typed_text(home):
     control("open", url=f"http://{home}:{net.WEB}/form")
     settled()
     size = list(map(int, re.search(r"(\d+)x(\d+)", shell("wm size").splitlines()[-1]).groups()))
-    shell(f"input tap {size[0] // 2} {size[1] * 7 // 100 + 60}")
-    time.sleep(2)
 
     def report(since):
         rows = [e for e in net.entries(since) if e.get("path") == "/report"]
         return rows[-1]["q"] if rows else None
-    where = until(lambda: (r := report(began)) and r.get("at") == "name" and r, 10)
+
+    def tapped():
+        shell(f"input tap {size[0] // 2} {size[1] * 7 // 100 + 60}")
+        time.sleep(2)
+        r = report(began)
+        return r and r.get("at") == "name" and r
+    where = until(tapped, 20)
     check("The page takes the keyboard", where, report(began))
     shell("input text marigold")
     shell("input keyevent 61"); shell("input text " + HIDDEN)
