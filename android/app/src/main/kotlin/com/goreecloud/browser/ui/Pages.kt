@@ -3,14 +3,18 @@ package com.goreecloud.browser.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +33,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextRange
@@ -44,13 +53,13 @@ import com.goreecloud.browser.core.*
 import com.goreecloud.browser.data.LookChoice
 import com.goreecloud.browser.engine.Problem
 import com.goreecloud.browser.engine.Tab
+import com.goreecloud.ui.material3.GoreeBehindGlass
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.delay
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.WebRequest
-import java.text.DateFormat
-import java.util.Calendar
-import java.util.Date
 
 internal fun clock(at: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at))
 internal fun day(at: Long, now: Long = System.currentTimeMillis()): String = when {
@@ -60,64 +69,13 @@ internal fun day(at: Long, now: Long = System.currentTimeMillis()): String = whe
     else -> DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(at))
 }
 
-// ---- New Tab
-
-private const val Winding = "M340 296C340 350 300 345 195 345S50 340 50 390C50 440 90 437 195 437S340 435 340 482C340 535 300 536 195 536S50 540 50 594"
-private val Turns = listOf(Offset(340f, 296f), Offset(50f, 390f), Offset(340f, 482f), Offset(50f, 594f))
-
-@Composable
-internal fun NewTabPage(way: Way) {
-    val b = way.browser
-    val now = System.currentTimeMillis()
-    val today = remember(b.visits) { Trail.today(b.visits, now) }
-    val stops = today.take(Trail.STOPS).reversed()
-    val c = look
-    val ink = if (c.dark) Color.White else Navy
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        // The drawing is 390 by 844. It keeps its shape and sits at the bottom, where the bar is.
-        val scale = maxOf(maxWidth.value / 390f, maxHeight.value / 844f)
-        val left = (maxWidth.value - 390 * scale) / 2
-        val top = maxHeight.value - 844 * scale
-        Landscape(c.dark, Modifier.fillMaxSize(), Winding, 844f, Offset(322f, 150f), clouds = false, faint = stops.isEmpty(),
-            pines = listOf(Pine(196f, 268f, .7f), Pine(222f, 274f, .9f), Pine(330f, 668f, 1.2f), Pine(292f, 690f, 1f), Pine(150f, 690f, .9f)), label = "A trail winding down blue hills")
-        Column(Modifier.statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 10.dp)) {
-            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            Title(if (stops.isNotEmpty()) "Today’s trail" else if (hour < 12) "Good morning" else if (hour < 18) "Good afternoon" else "Good evening", color = ink)
-            Say(if (stops.isEmpty()) "A fresh trail. It clears every night at midnight." else "${count(today.size, "stop")} so far. It clears at midnight.", Modifier.padding(top = 4.dp), color = if (c.dark) Color(0xFFC9DBF5) else Color(0xFF23436F), weight = FontWeight.Medium)
-        }
-        val list = if (stops.isEmpty()) listOf(null) else stops
-        list.forEachIndexed { i, visit ->
-            val place = Turns.size - list.size + i
-            val turn = Turns[place]
-            val x = left + turn.x * scale; val y = top + turn.y * scale
-            val here = i == list.lastIndex
-            val right = turn.x < 195
-            val dot = if (here) 20f else 14f
-            Box(Modifier.offset((x - dot / 2).dp, (y - dot / 2).dp).size(dot.dp).background(if (here) Gold else Color.White, CircleShape).border(4.dp, if (c.dark) Color(0xFF0B1A33) else Navy, CircleShape))
-            val color = if (place == 0 && !c.dark) Navy else Color.White
-            val soft = if (place == 0 && !c.dark) Color(0xFF23436F) else Color(0xFFE6F0FF)
-            Box(Modifier.offset(if (right) (x + 16).dp else 0.dp, (y - 26).dp).width(if (right) (maxWidth.value - x - 32).coerceAtMost(280f).dp else (x - 16).dp), if (right) Alignment.CenterStart else Alignment.CenterEnd) {
-                Column(
-                    Modifier.heightIn(min = 52.dp).widthIn(max = 280.dp).clip(RoundedCornerShape(16.dp)).then(if (visit == null) Modifier else Modifier.clickable(role = Role.Button) { b.go(visit.url) }).padding(horizontal = 4.dp).semantics(mergeDescendants = true) { },
-                    Arrangement.Center, if (right) Alignment.Start else Alignment.End,
-                ) {
-                    Say(visit?.title ?: "Your trail starts here", size = 15.sp, color = color, weight = FontWeight.Bold, lines = 1)
-                    Say(if (visit == null) "Open a page and it becomes a stop" else if (here) "Pick up here" else clock(visit.at), size = 13.sp, color = if (here && visit != null) Gold else soft)
-                }
-            }
-        }
-    }
-}
-internal fun count(n: Int, one: String): String {
-    val words = listOf("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine")
-    return "${words.getOrNull(n) ?: n} $one${if (n == 1) "" else "s"}"
-}
+// ---- A private tab
 
 @Composable
 internal fun PrivatePage() {
     Box(Modifier.fillMaxSize()) {
         Landscape(true, Modifier.fillMaxSize(), tall = 844f, sun = Offset(1000f, 90f), label = "Snow falling on dark hills, with no path") { snow() }
-        Column(Modifier.statusBarsPadding().padding(24.dp, 30.dp)) {
+        Column(Modifier.statusBarsPadding().padding(24.dp, TopRoom + 22.dp)) {
             Glyph("mask", Sky, 44.dp, weight = 1.7f)
             Title("No trail here", Modifier.padding(top = 12.dp, bottom = 10.dp), 32.sp, Color.White)
             Say("When you close your private tabs, their history, cookies and typed text are gone. Rewind never sees them.", size = 17.sp, color = Color(0xFFDCE9FA))
@@ -133,8 +91,8 @@ internal fun ProblemPage(way: Way, tab: Tab, p: Problem) {
     val b = way.browser
     var detail by remember(p) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(look.bg).verticalScroll(rememberScrollState())) {
-        Landscape(look.dark, Modifier.fillMaxWidth().height(330.dp), trail = if (p.kind == Problem.Kind.Unsafe) "" else "M-10 470C80 440 150 460 190 430",
-            label = if (p.kind == Problem.Kind.Unsafe) "A bridge with its middle missing" else "A signpost where the path ends") { if (p.kind == Problem.Kind.Unsafe) brokenBridge() else signpost() }
+        Landscape(look.dark, Modifier.fillMaxWidth().height(SceneTall), trail = if (p.kind == Problem.Kind.Unsafe) "" else OffPath,
+            label = if (p.kind == Problem.Kind.Unsafe) "A bridge with its middle missing" else "A signpost where the path ends") { if (p.kind == Problem.Kind.Unsafe) brokenBridge() else signpost(if (p.kind == Problem.Kind.Offline) -1f else 1f) }
         Column(Modifier.padding(24.dp, 22.dp)) {
             Title(p.title, size = 26.sp)
             val site = Pages.site(tab.url)
@@ -205,9 +163,16 @@ internal fun AddressPage(way: Way) {
     }
     val c = if (tab?.private == true) Dark else look
     CompositionLocalProvider(LocalLook provides c) {
-        Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
-            LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                item { Say(if (words.isEmpty() || words == start) "Search, or type an address" else "From this phone", Modifier.padding(12.dp, 12.dp, 12.dp, 6.dp), color = c.soft, weight = FontWeight.SemiBold) }
+        Column(Modifier.fillMaxSize().background(c.bg).pointerInput(Unit) { detectTapGestures { } }.statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp).widthIn(max = 560.dp).fillMaxWidth().shadow(12.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(c.bar).heightIn(min = 56.dp).padding(start = 18.dp, end = 4.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
+                Glyph(if (tab?.private == true) "mask" else "search", c.link, 21.dp, weight = 2.1f)
+                BasicTextField(text, { text = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Search or type an address" }, textStyle = TextStyle(c.fg, 16.sp, FontWeight.SemiBold), singleLine = true, cursorBrush = SolidColor(c.link),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { if (words.isNotEmpty()) b.typed(words); away() })) { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) { if (text.text.isEmpty()) Say(if (tab?.private == true) "Search privately" else "Search or type an address", Modifier.clearAndSetSemantics { }, 16.sp, c.soft, FontWeight.Medium, 1); inner() }
+                }
+                if (text.text.isNotEmpty()) Tap("x", "Clear", color = c.fg, size = 21.dp) { text = TextFieldValue("") } else Tap("up", "Close", color = c.fg) { away() }
+            }
+            LazyColumn(Modifier.weight(1f).padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
                 itemsIndexed(ideas) { i, idea ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(20.dp)).background(if (i == 0) c.pick else Color.Transparent).clickable(role = Role.Button, onClick = idea.go).padding(horizontal = 14.dp, vertical = 8.dp),
                         Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -222,12 +187,6 @@ internal fun AddressPage(way: Way) {
                         if (b.engine.suggest != null) Words("Turn on live suggestions") { b.settings.liveSuggestions = true }
                     }
                 }
-            }
-            Row(Modifier.padding(12.dp).fillMaxWidth().shadow(10.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(c.bar).heightIn(min = 56.dp).padding(start = 18.dp, end = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Glyph(if (tab?.private == true) "mask" else "search", c.link)
-                BasicTextField(text, { text = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Search or type an address" }, textStyle = TextStyle(c.fg, 17.sp, FontWeight.SemiBold), singleLine = true, cursorBrush = SolidColor(c.link),
-                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { if (words.isNotEmpty()) b.typed(words); away() }))
-                if (text.text.isNotEmpty()) Tap("x", "Clear") { text = TextFieldValue("") } else Tap("low", "Close") { away() }
             }
         }
     }
@@ -255,39 +214,52 @@ internal fun TabsPage(way: Way) {
     DisposableEffect(private) { way.privateList = private; onDispose { way.privateList = false } }
     val c = if (private) Dark else look
     BackHandler { if (picking) { picking = false; picked.clear() } else way.page() }
+    // The bar steps aside in a long list too, and stays for a screen reader.
+    var bar by remember { mutableStateOf(true) }
+    val list = rememberLazyListState()
+    val watch = remember { object : NestedScrollConnection {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (consumed.y < -6) bar = false else if (consumed.y > 6) bar = true; return Offset.Zero }
+    } }
+    val top by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 40 } }
+    val gone by animateFloatAsState(if (bar || top || picking || screenReader()) 0f else 1f, tween(220), label = "bar")
     CompositionLocalProvider(LocalLook provides c) {
-        Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Title(if (picking) "${picked.size} selected" else "Tabs")
-                if (mine.isNotEmpty()) Words(if (picking) "Cancel" else "Select") { picking = !picking; picked.clear() }
-            }
-            Row(Modifier.padding(24.dp, 12.dp, 24.dp, 10.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.field).padding(4.dp)) {
-                listOf(false, true).forEach { side ->
-                    val on = side == private
-                    val n = b.tabs.count { it.private == side && it.url.isNotEmpty() }
-                    Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(if (!on) Color.Transparent else if (c.dark) Sky else Navy).clickable(role = Role.Tab) { private = side; picking = false; picked.clear() }.semantics { selected = on }, Alignment.Center) {
-                        Say(if (side) "Private, $n" else "Open, $n", color = if (!on) c.soft else if (c.dark) Navy else Color.White, weight = FontWeight.Bold)
+        Box(Modifier.fillMaxSize().background(c.bg).then(if (way.menu) Modifier.clearAndSetSemantics { } else Modifier)) {
+            GoreeBehindGlass(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
+                    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Title(if (picking) "${picked.size} selected" else "All Tabs", Modifier.weight(1f))
+                        if (mine.isNotEmpty()) Words(if (picking) "Cancel" else "Select") { picking = !picking; picked.clear() }
+                    }
+                    Row(Modifier.padding(24.dp, 12.dp, 24.dp, 8.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.field).padding(4.dp)) {
+                        listOf(false, true).forEach { side ->
+                            val on = side == private
+                            val n = b.tabs.count { it.private == side && it.url.isNotEmpty() }
+                            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(if (!on) Color.Transparent else if (c.dark) Sky else Navy).clickable(role = Role.Tab) { private = side; picking = false; picked.clear() }.semantics { selected = on }, Alignment.Center) {
+                                Say(if (side) "Private, $n" else "Open, $n", color = if (!on) c.soft else if (c.dark) Navy else Color.White, weight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    LazyColumn(Modifier.weight(1f).nestedScroll(watch).padding(horizontal = 12.dp), list, contentPadding = PaddingValues(bottom = navRoom + 16.dp)) {
+                        if (mine.isEmpty()) item { Say(if (private) "No private tabs. They leave no trail and vanish when you close them." else "No open tabs. Rewind can bring back the ones you closed.", Modifier.padding(12.dp, 24.dp), 16.sp, c.soft) }
+                        fun toggle(t: Tab) { if (!picked.remove(t)) picked.add(t) }
+                        items(awake, { it.id }) { t -> TabRow(way, t, picking, t in picked) { toggle(t) } }
+                        if (asleep.isNotEmpty()) item { Say("Asleep to save memory", Modifier.padding(12.dp, 14.dp, 12.dp, 4.dp).semantics { heading() }, weight = FontWeight.Bold) }
+                        items(asleep, { it.id }) { t -> TabRow(way, t, picking, t in picked) { toggle(t) } }
+                        if (!picking) item {
+                            Row(Modifier.padding(12.dp, 10.dp, 12.dp, 0.dp).fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(22.dp)).background(if (c.dark) c.pick else Navy).clickable(role = Role.Button) {
+                                if (private) { b.close(b.tabs.filter { it.private }); private = false } else way.to(Screen.Rewind)
+                            }.padding(18.dp, 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                                Glyph(if (private) "x" else "rewind", Gold, 24.dp, weight = 2.1f)
+                                Say(if (private) "Close all private tabs" else "Closed something? Rewind", size = 16.sp, color = Color.White, weight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             }
-            LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                if (mine.isEmpty()) item { Say(if (private) "No private tabs. They leave no trail and vanish when you close them." else "No open tabs. Rewind can bring back the ones you closed.", Modifier.padding(12.dp, 24.dp), 16.sp, c.soft) }
-                fun toggle(t: Tab) { if (!picked.remove(t)) picked.add(t) }
-                items(awake, { it.id }) { t -> TabRow(way, t, picking, t in picked) { toggle(t) } }
-                if (asleep.isNotEmpty()) item { Say("Asleep to save memory", Modifier.padding(12.dp, 14.dp, 12.dp, 4.dp).semantics { heading() }, weight = FontWeight.Bold) }
-                items(asleep, { it.id }) { t -> TabRow(way, t, picking, t in picked) { toggle(t) } }
-                item { Spacer(Modifier.height(16.dp)) }
-            }
-            Row(Modifier.navigationBarsPadding().padding(24.dp, 8.dp, 24.dp, 14.dp), Arrangement.spacedBy(10.dp)) {
-                if (picking) {
-                    Wide("Bookmark", Modifier.weight(1f), c.pick, c.fg, enabled = picked.isNotEmpty() && !private) { picked.forEach { b.bookmark(it.url, it.name) }; picking = false; picked.clear() }
-                    Wide(if (picked.size == 1) "Close 1 tab" else "Close ${picked.size} tabs", Modifier.weight(1.4f), enabled = picked.isNotEmpty()) { b.close(picked.toList()); picking = false; picked.clear() }
-                } else {
-                    if (private) Wide("Close all", Modifier.weight(1f), c.pick, c.fg, enabled = mine.isNotEmpty()) { b.close(b.tabs.filter { it.private }); private = false }
-                    else Wide("Rewind", Modifier.weight(1f), c.pick, c.fg) { way.to(Screen.Rewind) }
-                    Wide("New tab", Modifier.weight(1.4f)) { b.open(private = private); way.page() }
-                }
-            }
+            if (picking) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(c.bg).navigationBarsPadding().padding(24.dp, 10.dp, 24.dp, 14.dp), Arrangement.spacedBy(10.dp)) {
+                Wide("Bookmark", Modifier.weight(1f), c.pick, c.fg, enabled = picked.isNotEmpty() && !private) { picked.forEach { b.bookmark(it.url, it.name) }; picking = false; picked.clear() }
+                Wide(if (picked.size == 1) "Close 1 tab" else "Close ${picked.size} tabs", Modifier.weight(1.4f), enabled = picked.isNotEmpty()) { b.close(picked.toList()); picking = false; picked.clear() }
+            } else if (gone < 1f) NavBar(way, b.current, Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = gone * (size.height + 40.dp.toPx()) }.navPlace(), glass = true, on = "All Tabs", private = private)
         }
     }
 }
@@ -365,7 +337,7 @@ private fun MomentRow(way: Way, m: Moment, first: Boolean, more: Boolean) {
     val main = m.page
     val title = if (m.closed) (if (m.pages.size == 1) "You closed ${main.title.ifEmpty { Pages.site(main.url) }}" else "You closed ${m.pages.size} tabs") else main.title.ifEmpty { Pages.site(main.url) }
     val under = if (m.closed) (if (m.pages.size == 1) "Bring it back" else "Bring them back") else if (main.form) "A half-written form, saved" else "${m.pages.size} ${if (m.pages.size == 1) "tab" else "tabs"} open"
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(role = Role.Button) { way.browser.restore(m); way.page() }.semantics(mergeDescendants = true) { }.padding(horizontal = 24.dp), Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(role = Role.Button) { way.rewind(m) }.semantics(mergeDescendants = true) { }.padding(horizontal = 24.dp), Arrangement.spacedBy(14.dp)) {
         Say(clock(m.at), Modifier.width(66.dp).padding(top = 8.dp), 14.sp, Dark.soft, FontWeight.SemiBold)
         androidx.compose.foundation.Canvas(Modifier.width(16.dp).fillMaxHeight()) {
             val x = size.width / 2; val y = 19.dp.toPx()

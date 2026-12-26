@@ -17,6 +17,7 @@ import android.widget.TextView
 import com.goreecloud.browser.core.Bookmark
 import com.goreecloud.browser.core.DAY
 import com.goreecloud.browser.core.Moment
+import com.goreecloud.browser.core.Place
 import com.goreecloud.browser.core.SavedPage
 import com.goreecloud.browser.core.Visit
 import com.goreecloud.browser.data.LookChoice
@@ -76,6 +77,8 @@ class ProofControls : ContentProvider() {
             .put("options", browser.options.toString()).put("ready", browser.ready).put("guards", browser.guards)
             .put("uptime", SystemClock.elapsedRealtime() - browser.created).put("selected", browser.selected)
             .put("setup", browser.settings.ready).put("tip", browser.settings.tip).put("visits", browser.visits.size).put("moments", browser.moments.size)
+            .put("places", JSONArray(browser.places.map { JSONObject().put("title", it.title).put("url", it.url) })).put("glass", browser.settings.glass)
+            .put("text", browser.settings.textPercent).put("days", browser.settings.rewindDays).put("bars", browser.barShown)
             .put("bookmarks", browser.bookmarks.size).put("downloads", JSONArray(browser.downloads.list.map { JSONObject().put("name", it.name).put("state", it.state.name).put("done", it.done).put("total", it.total) }))
             .put("tabs", JSONArray(browser.tabs.map {
                 JSONObject().put("space", it.space).put("url", it.url).put("title", it.title).put("live", it.session != null)
@@ -99,8 +102,9 @@ class ProofControls : ContentProvider() {
         fun ago(minutes: Int) = now - minutes * 1_000L
         browser.visits = listOf(Visit(ago(1), pages[0].title, pages[0].url), Visit(ago(20), pages[4].title, pages[4].url), Visit(ago(40), pages[1].title, pages[1].url), Visit(ago(60), pages[3].title, pages[3].url))
         browser.moments = listOf(
-            Moment(ago(1), false, "s1", pages), Moment(ago(9), false, "s3", pages.drop(1)), Moment(ago(20), false, "s2", pages.drop(2) + pages[1]), Moment(ago(40), true, "s4", pages.take(3)),
+            Moment(ago(1), false, "s1", pages), Moment(ago(3), true, "s7", listOf(SavedPage("s7", "Low winter sun", "https://slowlight.example/low"))), Moment(ago(9), false, "s3", pages.drop(1)), Moment(ago(20), false, "s2", pages.drop(2) + pages[1]), Moment(ago(40), true, "s4", pages.take(3)),
         ) + (1..6).map { Moment(now - DAY - it * 60_000L, false, "s2", pages) }
+        browser.keepPlaces(listOf(Place("Harbor Library", "https://harborlibrary.example/"), Place("Overnight bread", "https://bread.example/"), Place("Bus 14 times", "https://citybus.example/"), Place("Winter bird count", "https://birdcount.example/")))
         browser.bookmarks.clear()
         fun mark(title: String, url: String, folder: String = "") = browser.bookmarks.add(Bookmark("b${browser.bookmarks.size}", title, url, folder, now))
         repeat(14) { mark("Recipe ${it + 1}", "https://bread.example/$it", "Recipes") }

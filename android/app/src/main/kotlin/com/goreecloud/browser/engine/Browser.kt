@@ -53,6 +53,10 @@ class Tab(val id: String, val private: Boolean, val space: String = Options.HOME
     var form by mutableStateOf(false)
     var thumb by mutableStateOf<ImageBitmap?>(null)
     val blocked = mutableStateListOf<String>()
+    /** Something of the page is on screen. */
+    var painted by mutableStateOf(false)
+    /** The internet came back and the page is opening again by itself. */
+    var returned by mutableStateOf(false)
     var placed = false
     /** Name of the saved copy on the shelf. Always null for a private tab. */
     var state: String? = null
@@ -72,6 +76,8 @@ class Browser private constructor(val context: Context) {
     val current get() = tabs.getOrNull(selected)
     val asks = mutableStateListOf<Ask>()
     val bookmarks = mutableStateListOf<Bookmark>()
+    /** The arms of the signpost on New Tab. */
+    val places = mutableStateListOf<Place>()
     var visits by mutableStateOf(emptyList<Visit>())
         internal set
     var moments by mutableStateOf(emptyList<Moment>())
@@ -250,6 +256,7 @@ class Browser private constructor(val context: Context) {
             .userAgentMode(agent(tab.desktop)).viewportMode(viewport(tab.desktop)).useTrackingProtection(true).build())
         listen(tab, session)
         tab.placed = false
+        tab.painted = false
         tab.session = session
         session.open(runtime)
         val load = {
@@ -300,6 +307,7 @@ class Browser private constructor(val context: Context) {
                 if (uri != null && Pages.isWeb(uri)) tab.url = uri
                 tab.problem = Problem.of(error, Pages.site(uri ?: tab.url), connected())
                 tab.loading = false
+                tab.returned = false
                 return null
             }
         }
@@ -321,6 +329,7 @@ class Browser private constructor(val context: Context) {
                 if (!tab.private) visits = visits.map { if (it.url == tab.url && Trail.sameDay(it.at, System.currentTimeMillis())) it.copy(title = tab.name) else it }
                 changed()
             }
+            override fun onFirstContentfulPaint(session: GeckoSession) { if (tab.placed) tab.painted = true }
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) = downloads.offered(tab, response)
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) { if (tab === current) { fullscreen = fullScreen; host?.fullscreen(fullScreen) } }
             override fun onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: GeckoSession.ContentDelegate.ContextElement) {
@@ -347,14 +356,16 @@ class Browser private constructor(val context: Context) {
         }
         session.scrollDelegate = object : GeckoSession.ScrollDelegate {
             private var last = 0
+            private var turned = 0L
             override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
                 if (tab !== current) return
                 val step = scrollY - last
-                if (scrollY < 40) barShown = true
-                else if (step > 24) barShown = false
-                else if (step < -24) barShown = true
-                else return
+                val shown = if (scrollY < 40) true else if (step > 24) false else if (step < -24) true else return
                 last = scrollY
+                // Hiding the bars gives the page more room, and near its end that moves it a little by itself.
+                val now = SystemClock.uptimeMillis()
+                if (shown == barShown || (now - turned < 400 && scrollY >= 40)) return
+                barShown = shown; turned = now
             }
         }
         session.promptDelegate = Prompts(this, tab)
@@ -457,6 +468,11 @@ class Browser private constructor(val context: Context) {
         bookmarks.addAll(fresh); saveBookmarks()
         return fresh.size
     }
+    fun keepPlaces(list: List<Place>) {
+        val kept = list.take(Places.MOST)
+        places.clear(); places.addAll(kept)
+        shelf.write(PLACES) { Places.write(kept).toByteArray() }
+    }
     private fun saveBookmarks() { val list = bookmarks.toList(); shelf.write(BOOKMARKS) { Bookmarks.write(list).toByteArray() } }
 
     /** Shares an address without the parts that only follow people around. */
@@ -508,7 +524,7 @@ class Browser private constructor(val context: Context) {
             net.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onCapabilitiesChanged(network: Network, now: NetworkCapabilities) {
                     val good = works(now)
-                    main.post { online = good; if (good && current?.problem?.kind == Problem.Kind.Offline) reload() }
+                    main.post { online = good; current?.takeIf { good && it.problem?.kind == Problem.Kind.Offline }?.let { it.painted = false; it.returned = true; reload() } }
                 }
                 override fun onLost(network: Network) { main.post { online = connected() } }
             })
@@ -546,6 +562,7 @@ class Browser private constructor(val context: Context) {
     private fun read() {
         fun <T> load(name: String, read: (String) -> T): T? = shelf.text(name)?.let { runCatching { read(it) }.getOrNull() }
         load(BOOKMARKS, Bookmarks::read)?.let(bookmarks::addAll)
+        load(PLACES, Places::read)?.let(places::addAll)
         load(VISITS, Trail::read)?.let { visits = it }
         load(MOMENTS, Moments::read)?.let { moments = it }
         load(TABS, ::JSONObject)?.let { saved ->
@@ -657,6 +674,7 @@ class Browser private constructor(val context: Context) {
         private const val MOMENTS = "moments"
         private const val VISITS = "visits"
         private const val BOOKMARKS = "bookmarks"
+        private const val PLACES = "places"
 
         // Holds only the application context.
         @SuppressLint("StaticFieldLeak") private var instance: Browser? = null

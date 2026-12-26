@@ -79,6 +79,23 @@ class CoreTest {
         assertEquals(found, Bookmarks.read(Bookmarks.write(found)))
     }
 
+    @Test fun `the signpost holds six places, each once, and only web addresses`() {
+        val all = (1..9).fold(emptyList<Place>()) { list, i -> Places.add(list, Place("$i", "https://site$i.example/")) }
+        assertEquals(6, all.size)
+        assertEquals(listOf("2", "3", "4", "5", "6", "Again"), Places.add(all, Place("Again", "https://site1.example/")).map { it.title })
+        assertEquals(all, Places.add(all, Place("Bad", "javascript:alert(1)")))
+        assertEquals(all, Places.read(Places.write(all)))
+        assertEquals(emptyList<Place>(), Places.read("""[{"title":"File","url":"file:///etc/hosts"}]"""))
+    }
+
+    @Test fun `a place gets a readable name, and the sites opened most come first`() {
+        assertEquals("Library", Places.name("https://www.library.example/a"))
+        assertEquals("Bbc", Places.name("https://bbc.com/"))
+        val visits = listOf(Visit(9, "One", "https://rare.example/1"), Visit(8, "A", "https://often.example/a"), Visit(7, "B", "https://often.example/b"))
+        val ideas = Places.ideas(listOf(Place("Mark", "https://mark.example/")), listOf(Bookmark("1", "Mark", "https://mark.example/"), Bookmark("2", "Two", "https://two.example/x")), visits)
+        assertEquals(listOf("https://often.example/", "https://rare.example/", "https://two.example/x"), ideas.map { it.url })
+    }
+
     @Test fun `download names are safe`() {
         fun name(d: String?, u: String = "https://a.example/x/file.pdf?y=1", m: String? = null) = FileNames.from(d, u, m)
         assertEquals("file.pdf", name(null))

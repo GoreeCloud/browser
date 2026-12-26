@@ -1,10 +1,14 @@
 package com.goreecloud.browser.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TimePicker
@@ -14,7 +18,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -42,30 +48,44 @@ private fun Item(glyph: String, name: String, end: String = "", onClick: () -> U
 @Composable
 internal fun MenuSheet(way: Way) {
     val b = way.browser; val tab = b.current
-    val page = tab != null && tab.url.isNotEmpty()
+    val page = way.screen == Screen.Page && tab != null && tab.url.isNotEmpty()
     fun away() { way.menu = false }
-    Rise(::away) {
-        if (page) {
-            val marked = b.isBookmarked(tab.url)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                @Composable fun quick(glyph: String, name: String, go: () -> Unit) = Column(
-                    Modifier.weight(1f).heightIn(min = 66.dp).clip(RoundedCornerShape(20.dp)).background(look.field).clickable(role = Role.Button) { away(); go() }.semantics(mergeDescendants = true) { }.padding(vertical = 8.dp),
-                    Arrangement.spacedBy(5.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
-                ) { Glyph(glyph, look.fg); Say(name, size = 13.sp, weight = FontWeight.SemiBold, lines = 1) }
-                quick("star", if (marked) "Bookmarked" else "Bookmark") { if (marked) b.unbookmark(b.bookmarks.filter { it.url == tab.url }.mapTo(HashSet()) { it.id }) else b.bookmark(tab.url, tab.name) }
-                quick("share", "Share") { b.share(tab.url) }
-                quick("find", "Find") { way.finding = true }
-                quick("reload", "Reload") { b.reload() }
+    BackHandler { away() }
+    Box(Modifier.fillMaxSize().background(Color(0x66081630)).pointerInput(Unit) { detectTapGestures { away() } }.semantics { contentDescription = "Close"; onClick { away(); true } }) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = navRoom + 8.dp).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(look.sheet)
+                .pointerInput(Unit) { detectTapGestures { } }.semantics { isTraversalGroup = true; paneTitle = "Menu" }.verticalScroll(rememberScrollState()).padding(14.dp),
+        ) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 92.dp).clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button) { way.to(Screen.Rewind) }.semantics(mergeDescendants = true) { }) {
+                Landscape(true, Modifier.matchParentSize(), "M-10 506C80 496 200 516 400 498", sun = Offset(330f, 196f), pines = listOf(Pine(336f, 470f, .75f), Pine(360f, 478f, 1f)))
+                Row(Modifier.padding(start = 18.dp, end = 18.dp, top = 13.dp, bottom = 26.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Glyph("rewind", Gold, 30.dp, weight = 2f)
+                    Column { Say("Rewind", size = 18.sp, color = Color.White, weight = FontWeight.Bold); Say("Bring back a tab, a page or a form", color = Color(0xFFC9DBF5)) }
+                }
             }
-            Spacer(Modifier.height(10.dp)); Line(); Spacer(Modifier.height(6.dp))
-            if (tab.canGoForward) Item("next", "Forward") { away(); b.forward() }
+            Spacer(Modifier.height(10.dp))
+            if (page) {
+                val marked = b.isBookmarked(tab.url)
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    @Composable fun quick(glyph: String, name: String, go: () -> Unit) = Column(
+                        Modifier.weight(1f).fillMaxHeight().heightIn(min = 66.dp).clip(RoundedCornerShape(20.dp)).background(look.field).clickable(role = Role.Button) { away(); go() }.semantics(mergeDescendants = true) { }.padding(vertical = 8.dp),
+                        Arrangement.spacedBy(5.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+                    ) { Glyph(glyph, look.fg); val s = androidx.compose.ui.platform.LocalDensity.current.fontScale; Say(name, size = (13f * minOf(s, 1.15f) / s).sp, weight = FontWeight.SemiBold, lines = 1) }
+                    quick("star", if (marked) "Saved" else "Bookmark") { if (marked) b.unbookmark(b.bookmarks.filter { it.url == tab.url }.mapTo(HashSet()) { it.id }) else b.bookmark(tab.url, tab.name) }
+                    quick("share", "Share") { b.share(tab.url) }
+                    quick("find", "Find") { way.finding = true }
+                    quick("reload", "Reload") { b.reload() }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+            Item("home", "Home") { way.goHome() }
+            Item("down", "Downloads", b.downloads.list.count { it.state == com.goreecloud.browser.engine.Download.Is.Running }.takeIf { it > 0 }?.let { "$it running" }.orEmpty()) { way.to(Screen.Downloads) }
+            Item("star", "Bookmarks") { way.to(Screen.Bookmarks) }
+            if (page) Item("desk", "Desktop site", if (tab.desktop) "On" else "Off") { away(); b.desktop(!tab.desktop) }
+            Item("mask", "New private tab") { way.newTab(private = true) }
+            Item("gear", "Settings") { way.to(Screen.Settings) }
         }
-        Item("down", "Downloads", b.downloads.list.count { it.state == com.goreecloud.browser.engine.Download.Is.Running }.takeIf { it > 0 }?.let { "$it running" }.orEmpty()) { way.to(Screen.Downloads) }
-        Item("folder", "Bookmarks") { way.to(Screen.Bookmarks) }
-        if (page) Item("desk", "Desktop site", if (tab.desktop) "On" else "Off") { away(); b.desktop(!tab.desktop) }
-        Item("mask", "New private tab") { b.open(private = true); way.page() }
-        Item("gear", "Settings") { way.to(Screen.Settings) }
-        Wide("Close menu", Modifier.fillMaxWidth().padding(top = 6.dp), if (look.dark) look.pick else Navy, Color.White, onClick = ::away)
+        NavBar(way, tab, Modifier.align(Alignment.BottomCenter).navPlace(), glass = false, on = "Menu", private = if (way.screen == Screen.Tabs) way.privateList else tab?.private == true)
     }
 }
 
@@ -242,18 +262,11 @@ internal fun Choices(way: Way, which: String, onAway: () -> Unit) {
         }
         "look" -> PickOne("Look", LookChoice.entries.map { it to lookName(it).replaceFirstChar(Char::uppercase) }, s.look, onAway) { s.look = it; b.apply() }
         "days" -> PickOne("Keep my pages for", listOf(1 to "1 day", 7 to "7 days", 30 to "30 days", 90 to "90 days"), s.rewindDays, onAway, "Older pages are deleted from this phone.") { s.rewindDays = it; b.apply() }
-        "cookies" -> PickOne("Clear cookies", listOf(CookieChoice.WhenAsked to "When I ask", CookieChoice.WhenTabsClose to "When I close my last tab"), s.cookies, onAway, "Clearing cookies signs you out of websites.") { s.cookies = it }
         "clear" -> Rise(onAway) {
             Title("Clear all cookies and site data?", size = 22.sp)
             Say("You’ll be signed out of every website. Your tabs, bookmarks and Rewind stay.", Modifier.padding(top = 6.dp, bottom = 16.dp), 16.sp, look.soft)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Wide("Keep", Modifier.weight(1f), look.pick, look.fg, onClick = onAway); Wide("Clear", Modifier.weight(1f)) { b.clearSites(); onAway() } }
         }
-        "trackers" -> PickOne("Trackers", listOf(true to "Block trackers", false to "Let them load"), s.blockTrackers, onAway, "A few sites work only when trackers load.") { s.blockTrackers = it; b.apply() }
-        "location" -> PickOne("When a site wants my location", listOf(true to "Ask every time", false to "Always say no"), s.askLocation, onAway) { s.askLocation = it }
-        "text" -> PickOne("Text on websites", listOf(100 to "Normal", 120 to "Larger", 150 to "Largest"), s.textPercent, onAway, "Browser’s own pages follow your phone’s text size.") { s.textPercent = it; b.apply() }
-        "live" -> PickOne("While I type", listOf(false to "Don’t send anything", true to "Get live suggestions"), s.liveSuggestions, onAway, "Suggestions send what you type to ${b.engine.name}, letter by letter. Never from a private tab.") { s.liveSuggestions = it }
-        "names" -> PickOne("On the home screen widget", listOf(false to "Hide page names", true to "Show page names"), s.widgetNames, onAway, "Other people can see your home screen.") { s.widgetNames = it; b.onChange() }
-        "privateshots" -> PickOne("Screenshots in private tabs", listOf(false to "Never", true to "Allow"), s.privateScreenshots, onAway) { s.privateScreenshots = it }
         "forget" -> Rise(onAway) {
             Title("Forget everything in Rewind?", size = 22.sp)
             Say("Every moment and today’s trail are deleted from this phone. Your open tabs and bookmarks stay. This can’t be undone.", Modifier.padding(top = 6.dp, bottom = 16.dp), 16.sp, look.soft)

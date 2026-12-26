@@ -69,6 +69,34 @@ object Trail {
     fun read(text: String) = JSONArray(text).objects().map { Visit(it.getLong("at"), it.optString("title"), it.getString("url")) }
 }
 
+/** A place on the signpost of New Tab. */
+data class Place(val title: String, val url: String)
+
+object Places {
+    const val MOST = 6
+
+    fun write(list: List<Place>) = JSONArray(list.map { JSONObject().put("title", it.title).put("url", it.url) }).toString()
+    fun read(text: String) = JSONArray(text).objects().map { Place(it.optString("title"), it.getString("url")) }.filter { Pages.isWeb(it.url) }.take(MOST)
+
+    /** The same address takes one arm only. */
+    fun add(list: List<Place>, place: Place) = if (!Pages.isWeb(place.url)) list else (list.filterNot { it.url == place.url } + place).take(MOST)
+
+    /** A readable name for an address that has none yet: "library.example" becomes "Library". */
+    fun name(url: String): String {
+        val parts = Pages.site(url).removePrefix("m.").split('.')
+        val core = if (parts.size > 1 && parts.any { p -> p.any(Char::isLetter) }) parts.dropLast(1).lastOrNull { it.length > 3 } ?: parts.first() else parts.joinToString(".")
+        return core.replaceFirstChar(Char::uppercase)
+    }
+
+    /** What someone may want there: the sites they open most, then their newest bookmarks. */
+    fun ideas(have: List<Place>, bookmarks: List<Bookmark>, visits: List<Visit>): List<Place> {
+        val often = visits.mapNotNull { v -> Address.originOf(v.url)?.let { it to v } }.groupBy({ it.first }, { it.second }).entries
+            .sortedWith(compareByDescending<Map.Entry<String, List<Visit>>> { it.value.size }.thenByDescending { it.value.maxOf(Visit::at) }).take(4)
+            .map { (origin, _) -> Place(name(origin), "$origin/") }
+        return (often + bookmarks.map { Place(it.title, it.url) }).distinctBy { it.url }.filter { p -> have.none { it.url == p.url } }.take(6)
+    }
+}
+
 data class Bookmark(val id: String, val title: String, val url: String, val folder: String = "", val at: Long = 0)
 
 object Bookmarks {

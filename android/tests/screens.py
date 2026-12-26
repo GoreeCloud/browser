@@ -22,7 +22,9 @@ ASK = """<!doctype html><meta name=viewport content='width=device-width'><title>
 <p id=o>waiting</p><script>function say(t){document.title=t;document.getElementById('o').textContent=t}</script>"""
 NOTE = """<!doctype html><meta name=viewport content='width=device-width'><title>empty</title><body style='margin:0'><textarea id=t style='width:100%;height:200px;font:20px serif'></textarea>
 <div style='height:4000px'></div><script>setInterval(()=>document.title=(t.value||'empty')+' at '+Math.round(scrollY),200)</script>"""
-SIZE, slow = 6_000_000, {"wait": .05}
+PINNED = """<!doctype html><meta name=viewport content='width=device-width'><title>Pinned</title><body style='margin:0;font:20px sans-serif'><p style='margin:0;background:#fc6'>First line of the page</p>
+<div style='position:fixed;bottom:0;left:0;right:0;background:#c9f;height:40px'>Pinned to the bottom</div>""" + "".join(f"<p>Line {i}</p>" for i in range(1, 80)) + "<p>Last line of the page</p><p style='height:60px'>"
+SIZE, slow = 6_000_000, {"wait": .05, "page": 0}
 
 
 class Site(http.server.BaseHTTPRequestHandler):
@@ -45,7 +47,8 @@ class Site(http.server.BaseHTTPRequestHandler):
             except OSError:
                 pass
             return
-        body = {"/story": STORY, "/note": NOTE, "/ask": ASK, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path)
+        body = {"/story": STORY, "/note": NOTE, "/ask": ASK, "/pinned": PINNED, "/slow": STORY, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path)
+        if self.path == "/slow": time.sleep(slow["page"])
         self.send_response(200 if body else 404)
         data = (body or "").encode()
         self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
@@ -176,7 +179,8 @@ def setup():
     check("Another engine can be picked", seen("Search with Brave Search", 5))
     tap("Search with Brave"); tap("Startpage", exact=True)
     tap("Next", exact=True); check("The last step says what is kept", seen("It all stays on this phone")); shot("Setup3"); inspect("Setup 3")
-    tap("Start", exact=True); check("Setup ends on New Tab", seen("Your trail starts here")); shot("NewTabFirst"); inspect("New Tab")
+    tap("Start", exact=True); check("Setup ends on Home", seen("Your trail starts here")); shot("HomeFirst"); inspect("Home")
+    tap("New Tab", exact=True); check("New Tab is a page of its own", seen("Put the places you go most")); shot("NewTabFirst"); inspect("New Tab, the first time")
     check("Setup is not shown again", control("status")["setup"])
 
 
@@ -186,21 +190,21 @@ def browse():
     check("The first tip appears", seen("Tip 1 of 4")); shot("PageTip"); inspect("Page with a tip")
     for _ in range(3): tap("Next", exact=True)
     tap("Done", exact=True); check("The tips end", not find("Tip ") and control("status")["tip"] == 4)
-    tap("Menu", exact=True); seen("Close menu"); shot("Menu"); inspect("Menu"); tap("Find", exact=True)
+    tap("Menu", exact=True); seen("Bring back a tab"); shot("Menu"); inspect("Menu"); tap("Find", exact=True)
     shell("input text marmot"); check("Find in page counts the matches", seen("1 of 1")); shot("Find"); tap("Close find")
     shell("input swipe 500 1500 500 500 250"); time.sleep(1.2)
-    check("The bar steps aside while reading", not find("Rewind", exact=True)); shot("Reading")
-    shell("input swipe 500 700 500 1300 250"); check("The bar comes back", seen("Rewind", 6))
+    here = screen(); check("Both bars step aside while reading", not find("All Tabs", here) and not find("Change address", here)); shot("Reading")
+    shell("input swipe 500 700 500 1300 250"); check("Both bars come back", seen("All Tabs", 6) and find("Change address")); shot("BarsBack")
     tap("Menu", exact=True); tap("Bookmark", exact=True); check("A page can be bookmarked", control("status")["bookmarks"] == 1)
     tap("Menu", exact=True); tap("Desktop site"); time.sleep(2); tap("Menu", exact=True); check("The desktop site turns on", find("On", exact=True)); back()
 
 
 def rewind():
     before = len(control("status")["tabs"])
-    tap("Tabs, ", ); tap("New tab", exact=True); go(f"localhost:{PORT}/ask"); loaded("/ask")
-    tap("Tabs, "); seen("Awake"); inspect("Tabs"); tap("Close waiting") if find("Close waiting") else tap("Close Cedar Loop")
+    tap("All Tabs, "); seen("Closed something"); tap("New Tab", exact=True); check("New Tab opens from All Tabs", seen("Where to?")); go(f"localhost:{PORT}/ask"); loaded("/ask")
+    tap("All Tabs, "); seen("Awake"); inspect("All Tabs"); tap("Close waiting") if find("Close waiting") else tap("Close Cedar Loop")
     check("Closing a tab works", until(lambda: len([t for t in control("status")["tabs"] if t["url"]]) == before, 6))
-    tap("Rewind", exact=True); check("The closed tab is in Rewind", seen("You closed Cedar Loop")); inspect("Rewind")
+    tap("Closed something"); check("The closed tab is in Rewind", seen("You closed Cedar Loop")); inspect("Rewind")
     tap("You closed Cedar Loop"); check("Rewind brings it back", loaded("/ask"), tab())
 
 
@@ -235,9 +239,9 @@ def private():
     control("settings", privateScreenshots=False)
     tap("Search privately"); time.sleep(1); shell(f"input text 'localhost:{PORT}/again'"); shell("input keyevent 66"); loaded("/again")
     check("Private pages leave no trail", control("status")["visits"] == visits)
-    tap("Tabs, "); check("Private tabs have their own list", find("Private, 1")); tap("Close all", exact=True)
+    tap("All Tabs, "); check("Private tabs have their own list", seen("Private, 1")); tap("Close all private tabs")
     check("Closing them leaves nothing", not any(t["private"] for t in control("status")["tabs"]))
-    tap("Rewind", exact=True); check("Rewind never saw it", not find("Second page")); back()
+    tap("Closed something"); check("Rewind never saw it", not find("Second page")); back()
 
 
 def broken():
@@ -263,25 +267,87 @@ def own_pages(mode):
     control("sample")
     restart()
     control("sample"); time.sleep(1)
-    tap("Tabs, "); seen("Asleep"); shot(f"Tabs-{mode}"); inspect(f"Tabs, {mode}")
+    tap("All Tabs, "); seen("Asleep"); shot(f"Tabs-{mode}"); inspect(f"All Tabs, {mode}")
     tap("Select", exact=True); tap("Bus 14 times"); shot(f"Select-{mode}"); tap("Cancel", exact=True)
-    tap("New tab", exact=True); seen("Today’s trail"); shot(f"NewTab-{mode}")
+    tap("New Tab", exact=True); check(f"The signpost shows the places and what was closed, {mode}", seen("Where to?") and find("Harbor Library") and find("Just closed")); shot(f"NewTab-{mode}"); inspect(f"New Tab, {mode}")
+    tap("Edit", exact=True); shot(f"NewTabEdit-{mode}"); tap("Done", exact=True)
+    tap("Menu", exact=True); tap("Home", exact=True); check(f"Home opens from the menu, {mode}", seen("Today’s trail")); shot(f"Home-{mode}"); inspect(f"Home, {mode}")
     tap("Search or type an address"); shell("input text winter"); seen("Go to this address", 2); time.sleep(1.5); here = screen(); check(f"Typing finds open tabs, bookmarks and earlier pages, {mode}", find("Open in a tab", here) and find("Your bookmarks", here) and find("Today", here)); shot(f"Address-{mode}"); inspect(f"Address, {mode}"); back(); back() if find("Your bookmarks") else None
-    tap("Rewind", exact=True); seen("Go back to any moment"); shot(f"Rewind-{mode}"); back()
+    tap("Menu", exact=True); shot(f"Menu-{mode}"); inspect(f"Menu, {mode}"); tap("Bring back a tab"); seen("Go back to any moment"); shot(f"Rewind-{mode}"); back()
     for item, there in (("Downloads", "Saved in your phone"), ("Bookmarks", "Find a bookmark"), ("Settings", "Find a setting")):
         tap("Menu", exact=True); tap(item, exact=True); check(f"{item} opens, {mode}", seen(there)); shot(f"{item}-{mode}"); inspect(f"{item}, {mode}")
         if item != "Settings": back()
-    reach("Frosted glass is on"); tap("Frosted glass is on"); check(f"Frosted glass turns off and on, {mode}", seen("Frosted glass is off", 5)); tap("Frosted glass is off")
-    reach("Your server or OpenRouter"); tap("Your server or OpenRouter"); check(f"The AI page opens, {mode}", seen("OpenRouter")); shot(f"AI-{mode}"); back()
-    reach("Screenshots. Change"); tap("Screenshots. Change"); check(f"The screenshot page opens, {mode}", seen("Allow until I leave")); shot(f"Screenshots-{mode}"); back()
-    for item, there in (("Help", "What do you need?"), ("Report a problem", "What went wrong?"), ("About", "Engine age")):
-        reach(item, exact=True); tap(item, exact=True); check(f"{item} opens, {mode}", seen(there)); shot(f"{item.replace(' ', '')}-{mode}"); inspect(f"{item}, {mode}"); back()
+    for i in range(1, 5): shell("input swipe 500 1900 500 700 600"); time.sleep(1); shot(f"Settings{i}-{mode}"); inspect(f"Settings, part {i + 1}, {mode}")
+    for item, there in (("Off unless you connect", "OpenRouter"), ("Other screenshots", "Allow until I leave"), ("Answers, and the tips", "What do you need?"), ("You see exactly what is sent", "What went wrong?"), ("About Browser", "Engine age")):
+        reach(item); tap(item); check(f"{item} opens, {mode}", seen(there)); shot(f"{item.split()[0].strip(',')}-{mode}"); inspect(f"{item}, {mode}"); back()
     back()
+
+
+def settings():
+    """Every new control changes what it says, and nothing is deleted without a question."""
+    control("sample"); tap("Menu", exact=True); tap("Settings", exact=True); seen("Find a setting")
+    tap("Dark", exact=True); shot("Settings-picked-dark"); tap("Like my phone", exact=True)
+    slide = lambda label, part: (reach(label, exact=True), (n := find(label, exact=True)), shell(f"input tap {int(n.box[0] + (n.box[2] - n.box[0]) * part)} {(n.box[1] + n.box[3]) // 2}"), time.sleep(1))
+    tap("Find a setting"); shell("input text bigger"); time.sleep(1); here = screen(); check("Looking for a setting shows only that one", find("Websites will look like this", here) and not find("Block trackers", here)); shot("Settings-find"); shell("input keyevent 111"); time.sleep(.6)
+    boxes = [n for n in screen().all() if n.name == "Text on websites"]
+    if boxes: n = boxes[0]; shell(f"input tap {n.box[2] - 20} {(n.box[1] + n.box[3]) // 2}"); time.sleep(1)
+    check("The text slider changes websites", control("status")["text"] == 150, control("status")["text"]); shot("Settings-largest")
+    if boxes: shell(f"input tap {int(n.box[0] + (n.box[2] - n.box[0]) * .35)} {(n.box[1] + n.box[3]) // 2}"); time.sleep(1)
+    check("And back to normal", control("status")["text"] == 100, control("status")["text"])
+    tap("Clear", exact=True)
+    reach("See the page through the bars"); tap("See the page through the bars"); check("Frosted glass turns off", control("status")["glass"] is False); tap("See the page through the bars"); check("And on", control("status")["glass"] is True)
+    reach("Clears Rewind"); slide("Keep my pages for", .1)
+    check("Keeping fewer days asks before it deletes", seen("Delete pages older than 1 day?", 6) and control("status")["days"] == 30); shot("Fewer"); tap("Keep them"); check("Saying no keeps them", control("status")["days"] == 30)
+    slide("Keep my pages for", .95); check("Keeping more days just happens", control("status")["days"] == 90); slide("Keep my pages for", .65); time.sleep(.5)
+    if find("Keep them"): tap("Delete", exact=True)
+    check("The trail goes back to 30 days", control("status")["days"] == 30); back()
+
+
+def places():
+    """The signpost: add a place, open it, change it, take it away."""
+    for _ in range(len(control("status")["tabs"])): control("close", index=0)
+    control("sample"); tap("New Tab", exact=True); seen("Where to?")
+    reach("Add a place"); tap("Add a place", exact=True); check("Places can be typed or picked", seen("Or pick one")); shot("AddPlace"); inspect("Add a place")
+    tap("library.example") if find("library.example") else tap("Address", exact=True); shell(f"input text localhost:{PORT}/again"); shell("input keyevent 111"); time.sleep(.6); tap("Add", exact=True)
+    got = control("status")["places"]; check("The new place is on the signpost", len(got) == 5 and got[4]["url"].endswith("/again"), got); shot("FivePlaces")
+    tap(f"localhost"); check("One tap goes there", loaded("/again"), tab()); tap("New Tab", exact=True); seen("Where to?")
+    tap("Edit", exact=True); tap("Change Harbor Library"); check("A place can be changed", seen("Change this place")); shot("ChangePlace"); inspect("Change a place"); tap("Remove", exact=True)
+    check("And taken away", [p["title"] for p in control("status")["places"]][0] == "Overnight bread"); tap("Done", exact=True)
+    tap("Bring back"); check("What was just closed comes back", until(lambda: "slowlight.example/low" in tab().get("url", ""), 10), tab())
+
+
+def bars():
+    """Where a website starts and ends while the bars are there, and while they are not."""
+    control("open", url=f"{HOME}/pinned"); loaded("/pinned"); time.sleep(1.5)
+    def edge(word): n = find(word); return n and n.box
+    top, nav, first, pinned = edge("Change address"), edge("All Tabs"), edge("First line of the page"), edge("Pinned to the bottom")
+    check("The page starts under the top bar", first and first[1] >= top[3], (top, first)); check("What a website pins to the bottom stays above the lower bar", pinned and pinned[3] <= nav[1] + 4, (nav, pinned)); shot("Pinned")
+    shell("input swipe 500 1500 500 900 300"); time.sleep(1.5); check("The bars are gone", not find("All Tabs")); pinned = edge("Pinned to the bottom"); check("Pinned things move down with the bar", pinned and pinned[3] > nav[3], (nav, pinned)); shot("PinnedAway")
+    for _ in range(9): shell("input swipe 500 1900 500 300 90")
+    time.sleep(2); calm = [bool(find("All Tabs")) for _ in range(4)]; check("The bars stay calm at the end of a page", len(set(calm)) == 1, calm); shot("PinnedEnd"); check("The last line can be read", find("Last line of the page"))
+    if not calm[0]: shell("input swipe 500 900 500 1200 200"); time.sleep(1)
+    check("A small move up brings both back", find("All Tabs") and find("Change address"))
+    control("sample"); [control("open", url=f"{HOME}/again?{i}", select=False) for i in range(9)]; tap("All Tabs, "); seen("Select"); shell("input swipe 500 1600 500 700 200"); time.sleep(1); check("The bar steps aside in a long list", not find("New Tab", exact=True)); shot("TabsLong")
+    shell("input swipe 500 900 500 1300 200"); time.sleep(1); check("And comes back there too", find("New Tab", exact=True)); back()
+
+
+def moves():
+    """Browser's own animations, slowed down so that pictures can be compared with the approved ones."""
+    burst = lambda name, n: [shot(f"Move-{name}-{i}") for i in range(n)]
+    for mode in ("light", "dark"):
+        shell(f"cmd uimode night {'yes' if mode == 'dark' else 'no'}"); control("sample")
+        slow["page"] = 5; shell("settings put global animator_duration_scale 6"); control("open", url=f"{HOME}/slow"); time.sleep(1.5); burst(f"open-{mode}", 2); loaded("/slow"); burst(f"land-{mode}", 5); slow["page"] = 0
+        shell("settings put global animator_duration_scale 10"); control("sample"); tap("Menu", exact=True); tap("Bring back a tab"); tap("Overnight bread"); burst(f"rewind-{mode}", 9); time.sleep(6); check(f"The Rewind animation ends on the page, {mode}", seen("Change address", 25))
+        shell("svc wifi disable; svc data disable"); time.sleep(5); control("open", url="https://example.com/"); seen("No internet right now", 30); shot(f"Move-online-{mode}-start")
+        shell("settings put global animator_duration_scale 8; svc wifi enable; svc data enable"); until(lambda: not tab().get("problem"), 60, .2); burst(f"online-{mode}", 7); check(f"The page opens after the signpost, {mode}", until(lambda: "Example" in tab()["title"], 60))
+    shell("settings put global animator_duration_scale 1"); control("open", url=f"{HOME}/story"); loaded("/story"); control("sample")
+    tap("Menu", exact=True); tap("Bring back a tab"); n = find("Overnight bread"); shell(f"input tap {n.box[0] + 60} {n.box[1] + 20}"); time.sleep(3); check("At normal speed the animation is over in three seconds", find("Change address"))
+    shell("settings put global animator_duration_scale 0; cmd uimode night no")
 
 
 def big_text():
     shell("cmd uimode night no; settings put system font_scale 2.0"); restart(); control("sample"); time.sleep(1)
-    tap("Tabs, "); shot("Big-Tabs"); tap("New tab", exact=True); shot("Big-NewTab"); tap("Menu", exact=True); shot("Big-Menu"); tap("Settings", exact=True); shot("Big-Settings"); inspect("Settings at twice the text size"); back()
+    tap("All Tabs, "); shot("Big-Tabs"); tap("New Tab", exact=True); shot("Big-NewTab"); inspect("New Tab at twice the text size"); tap("Menu", exact=True); shot("Big-Menu"); tap("Home", exact=True); shot("Big-Home"); tap("Menu", exact=True); reach("Settings", exact=True); tap("Settings", exact=True); shot("Big-Settings"); inspect("Settings at twice the text size"); [(shell("input swipe 500 1900 500 700 600"), time.sleep(1), shot(f"Big-Settings{i}")) for i in range(1, 5)]; back()
     control("settings", ready=False); restart(); seen("Browse anywhere"); shot("Big-Setup"); check("Setup can be finished at twice the text size", find("Set up", exact=True) and find("Skip", exact=True))
     control("settings", ready=True); shell("settings put system font_scale 1.0")
 
@@ -345,8 +411,8 @@ def main():
     if args.apk: print(adb("install", "-r", "--user", "0", args.apk, timeout=600).strip())
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     restart()
-    steps = [setup, browse, rewind, questions, downloads, private, trackers, broken, widgets, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
-    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "broken", "widgets", "light", "dark", "big"]
+    steps = [setup, browse, rewind, questions, downloads, private, trackers, broken, widgets, bars, places, settings, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
+    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "broken", "widgets", "bars", "places", "settings", "moves", "light", "dark", "big"]
     if args.kills: steps, names = steps + [kills], names + ["kills"]
     for name, step in zip(names, steps):
         if args.only and name not in args.only.split(","): continue

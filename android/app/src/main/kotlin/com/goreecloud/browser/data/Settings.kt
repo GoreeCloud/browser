@@ -40,4 +40,6 @@ class Settings(context: Context) {
     var privateScreenshots by switch("private_screenshots", false)
     var widgetNames by switch("widget_names", false)
     var tip by number("tip", 0)
+    /** When Browser was last in use. After a long break it opens on Home. */
+    var used by choice(saved.getLong("used", 0L)) { putLong("used", it) }
 }
