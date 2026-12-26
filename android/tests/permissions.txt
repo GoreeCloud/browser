@@ -1,0 +1,4 @@
+android.permission.ACCESS_NETWORK_STATE
+android.permission.INTERNET
+android.permission.MODIFY_AUDIO_SETTINGS
+android.permission.WAKE_LOCK

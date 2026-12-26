@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Only the Android shell holds DUMP. Other apps are refused. -->
+        <provider
+            android:name=".ProofControls"
+            android:authorities="${applicationId}.controls"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

@@ -6,7 +6,7 @@ A real, everyday web browser for Android and Linux. It shows what each page does
 
 It is free and open source. There are no ads, trackers, paid features or built-in AI, and browsing never needs an account.
 
-> **Planning.** This repository holds documents only. There is no application code, build or release yet. Milestone 0, proving both web engines, comes first.
+> **Milestone 0: proving both web engines.** The code here is a test that shows a page and nothing else. There is no app to install and no release. [Results so far](docs/MILESTONE-0.md).
 
 ## What will set it apart
 
@@ -33,7 +33,7 @@ The reasons, and what they cost, are in [Architecture](docs/ARCHITECTURE.md).
 
 - [Roadmap](docs/ROADMAP.md)
 - [Planned features](docs/PLANNED%20FEATURES.md) and [implemented features](docs/IMPLEMENTED%20FEATURES.md)
-- [Architecture](docs/ARCHITECTURE.md)
+- [Architecture](docs/ARCHITECTURE.md) and [milestone 0 results](docs/MILESTONE-0.md)
 - [Integrations](docs/INTEGRATIONS.md)
 - [Competitive objectives](docs/COMPETITIVE-OBJECTIVES.md)
 - [Security and privacy](SECURITY.md)
@@ -51,7 +51,7 @@ Browser needs no server. If you use sync, search or other services with it, they
 
 | Document control | Value |
 | --- | --- |
-| Status | Planning |
-| Internal document revision | rev.2 |
+| Status | Engine proof |
+| Internal document revision | rev.3 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-23T16:12:40-06:00 |
+| Last edited | 2026-12-25T21:45:24-06:00 |

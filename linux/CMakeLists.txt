@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.24)
+project(GoreeCloudBrowser VERSION 0.0.1 LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Quick WebEngineQuick)
+qt_standard_project_setup(REQUIRES 6.12)
+# Only the engine proof exists so far. It takes its orders from the test script and has no interface.
+qt_add_executable(browser-proof src/main.cpp)
+qt_add_qml_module(browser-proof URI GoreeCloud.BrowserProof QML_FILES src/Proof.qml src/forms.js)
+target_compile_options(browser-proof PRIVATE -Wall -Wextra)
+target_link_libraries(browser-proof PRIVATE Qt6::Quick Qt6::WebEngineQuick)

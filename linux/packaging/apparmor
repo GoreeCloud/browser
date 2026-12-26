@@ -1,0 +1,15 @@
+# Lets the engine build its page sandbox on systems that restrict user namespaces, such as Ubuntu 24.04.
+# Without this file the engine runs there with half its sandbox and says nothing. Browser checks, and opens no website.
+abi <abi/4.0>,
+include <tunables/global>
+
+# Both programs need it: Browser builds the sandbox, and the engine starts inside it.
+profile goreecloud-browser @APP@ flags=(unconfined) {
+  userns,
+  include if exists <local/goreecloud-browser>
+}
+
+profile goreecloud-browser-engine @ENGINE@ flags=(unconfined) {
+  userns,
+  include if exists <local/goreecloud-browser-engine>
+}

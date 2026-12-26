@@ -5,6 +5,9 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   docs:
     runs-on: ubuntu-latest
@@ -14,3 +17,120 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/check_docs.py
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '9.4.1'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: platform-tools
+      - run: sdkmanager --install "platforms;android-37.2" "build-tools;36.0.0"
+      - run: node --test android/tests/rules.test.js
+      - working-directory: android
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleProof :app:lintProof
+      - name: Check the package
+        working-directory: android
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          for apk in app/build/outputs/apk/proof/*.apk; do
+            "$tools/apksigner" verify "$apk"
+            sha256sum "$apk"; stat -c '%s bytes' "$apk"
+            "$tools/aapt" dump permissions "$apk" | sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" | grep -v DYNAMIC_RECEIVER | sort > actual.txt
+            diff tests/permissions.txt actual.txt
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: proof-apks
+          path: android/app/build/outputs/apk/proof/*.apk
+          retention-days: 7
+
+  android-proof:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: platform-tools
+      - run: sdkmanager --install "emulator" "system-images;android-36;default;x86_64"
+      - run: gh run download "$GITHUB_RUN_ID" -n proof-apks -D apks
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Run the engine proof with every packet recorded
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libpulse0
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/a" ANDROID_AVD_HOME="$RUNNER_TEMP/a/avd"; mkdir -p "$ANDROID_AVD_HOME" out
+          printf 'no\n' | avdmanager create avd -n qa -k 'system-images;android-36;default;x86_64' -d pixel_6 -p "$ANDROID_AVD_HOME/qa.avd"
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5580 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 6144 -tcpdump "$PWD/net.pcap" > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb -s emulator-5580 emu kill || true' EXIT
+          timeout 300 bash -c 'until [ "$(adb -s emulator-5580 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
+          adb -s emulator-5580 root; sleep 3; adb -s emulator-5580 wait-for-device
+          adb -s emulator-5580 shell input keyevent 82
+          adb -s emulator-5580 logcat -G 8M
+          status=0
+          python3 -u android/tests/engine_proof.py --serial emulator-5580 --apk "$(ls apks/*x86_64*.apk)" --capture net.pcap --out out/proof.json --shots out || status=$?
+          adb -s emulator-5580 logcat -d > out/logcat.txt
+          cp net.pcap out/ || true
+          exit $status
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: proof-results
+          path: out
+          retention-days: 7
+
+  linux-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb openbox xdotool tcpdump p7zip-full ninja-build libgl-dev libegl1 \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libnss3 libasound2t64 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1
+      - run: bash linux/get-engine.sh "$HOME/Qt"
+      - run: |
+          cmake -S linux -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/Qt/6.12.1/gcc_64"
+          cmake --build build
+      - name: Where the system blocks the sandbox, no website opens
+        run: |
+          mkdir -p out
+          test "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1
+          xvfb-run -a -s "-screen 0 1280x900x24" python3 -u linux/tests/linux_proof.py --app build/browser-proof --only refusal --out out/refusal.json
+      - name: Run the engine proof
+        run: |
+          sed "s|@APP@|$PWD/build/browser-proof|; s|@ENGINE@|$HOME/Qt/6.12.1/gcc_64/libexec/QtWebEngineProcess|" linux/packaging/apparmor | sudo tee /etc/apparmor.d/goreecloud-browser
+          sudo apparmor_parser -r /etc/apparmor.d/goreecloud-browser
+          mkdir -p out
+          xvfb-run -a -s "-screen 0 1280x900x24" bash -c 'openbox & sleep 1; python3 -u linux/tests/linux_proof.py --app build/browser-proof --capture --out out/linux-proof.json'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: linux-proof-results
+          path: out
+          retention-days: 7

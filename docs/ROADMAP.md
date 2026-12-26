@@ -1,6 +1,6 @@
 # Roadmap
 
-Nothing is built yet. Milestone 0 is next.
+Milestone 0 is under way. [Results so far](MILESTONE-0.md).
 
 Milestones finish when their proof exists. I set no dates. Android goes first in each one.
 
@@ -29,12 +29,14 @@ Later: Windows, a TV version, and a Servo experiment.
 | A password manager is the most attractive target in the browser | It opens only with a fingerprint or passphrase, runs apart from web pages, and gets its own security review |
 | Keeping up with engine updates is a permanent job | Automate it in 0.1, not later |
 | Google's Android developer verification starts expanding in January 2027 | Registration is planned, but not for the first builds. Until then, builds install over ADB, or after Android's one-time setup with a 24-hour wait |
-| Paid video services may not play on Linux | Test in milestone 0 and state the result honestly |
+| The official Linux engine cannot play H.264 or AAC | Choose another engine package or build before 0.1 |
+| Paid video services may not play on Linux | Qt leaves that part out. Browser says so |
+| Linux can lose half its page sandbox silently | Browser checks it and opens no website without it |
 | Zen, Vivaldi and Firefox move faster | Compete on Receipt, Rewind and Sealed Spaces, not on feature count |
 
 | Document control | Value |
 | --- | --- |
-| Status | Planning |
-| Internal document revision | rev.2 |
+| Status | Milestone 0 |
+| Internal document revision | rev.3 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-23T16:07:52-06:00 |
+| Last edited | 2026-12-25T21:45:24-06:00 |
