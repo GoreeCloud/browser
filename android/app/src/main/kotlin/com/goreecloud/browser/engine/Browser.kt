@@ -123,6 +123,7 @@ class Browser private constructor(val context: Context) {
     private val storage get() = runtime.storageController
 
     init {
+        if (options.isolation >= 0) runtime.settings.setWebContentIsolationStrategy(options.isolation)
         read()
         downloads = Downloads(this)
         apply()
@@ -297,7 +298,7 @@ class Browser private constructor(val context: Context) {
 
             override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String>? {
                 if (uri != null && Pages.isWeb(uri)) tab.url = uri
-                tab.problem = Problem.of(error, Pages.site(uri ?: tab.url), online)
+                tab.problem = Problem.of(error, Pages.site(uri ?: tab.url), connected())
                 tab.loading = false
                 return null
             }
@@ -389,10 +390,13 @@ class Browser private constructor(val context: Context) {
         val text = tab.live?.toString() ?: return
         val name = "p-" + MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
         if (name == tab.state) return
+        val before = tab.state
         tab.state = name
         tab.form = "\"formdata\"" in text && Regex("\"formdata\"\\s*:\\s*\\{[^}]*\"(id|xpath)\"").containsMatchIn(text)
         shelf.write(name) { text.toByteArray() }
         if (tab === current && moments.firstOrNull()?.run { !closed && main == tab.id && this.page.url == tab.url } == true) note(tab)
+        // Rewind may still point at the earlier copy. If nothing does, it goes.
+        if (before != null && tabs.none { it.state == before } && moments.none { m -> m.pages.any { it.state == before } }) shelf.remove(before)
         changed()
     }
 
@@ -489,14 +493,24 @@ class Browser private constructor(val context: Context) {
 
     // ---- The phone
 
+    /** Asked at the moment a page fails, because Android can report a lost network a little late. */
+    private fun connected(): Boolean {
+        val net = context.getSystemService(ConnectivityManager::class.java) ?: return true
+        return works(net.getNetworkCapabilities(net.activeNetwork))
+    }
+    private fun works(network: NetworkCapabilities?) = network != null &&
+        network.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && network.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+
     private fun watchNetwork() {
         val net = context.getSystemService(ConnectivityManager::class.java) ?: return
-        fun has() = net.getNetworkCapabilities(net.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-        online = has()
+        online = connected()
         runCatching {
             net.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) { main.post { online = true; if (current?.problem?.kind == Problem.Kind.Offline) reload() } }
-                override fun onLost(network: Network) { main.post { online = has() } }
+                override fun onCapabilitiesChanged(network: Network, now: NetworkCapabilities) {
+                    val good = works(now)
+                    main.post { online = good; if (good && current?.problem?.kind == Problem.Kind.Offline) reload() }
+                }
+                override fun onLost(network: Network) { main.post { online = connected() } }
             })
         }
     }
@@ -611,7 +625,9 @@ class Browser private constructor(val context: Context) {
     @OptIn(ExperimentalGeckoViewApi::class)
     private fun quiet() {
         val off = listOf("network.connectivity-service.enabled", "network.captive-portal-service.enabled", "browser.region.update.enabled", "dom.push.connection.enabled")
-        GeckoPreferenceController.setGeckoPrefs(off.map { SetGeckoPreference.setBoolPref(it, false, PREF_BRANCH_USER) })
+        GeckoPreferenceController.setGeckoPrefs(off.map { SetGeckoPreference.setBoolPref(it, false, PREF_BRANCH_USER) } +
+            // The engine normally reports typed text and position every ten seconds. A sudden stop would lose all of that.
+            SetGeckoPreference.setIntPref("browser.sessionstore.interval", 1000, PREF_BRANCH_USER))
     }
 
     private fun connect(extension: WebExtension) {
@@ -645,6 +661,6 @@ class Browser private constructor(val context: Context) {
         // Holds only the application context.
         @SuppressLint("StaticFieldLeak") private var instance: Browser? = null
         fun get(context: Context) = instance ?: Browser(context.applicationContext as Application).also { instance = it }
-        val running get() = instance
+
     }
 }

@@ -33,7 +33,11 @@ import com.goreecloud.browser.core.Pages
 import com.goreecloud.browser.data.LookChoice
 import com.goreecloud.browser.engine.Browser
 import com.goreecloud.browser.engine.Tab
+import com.goreecloud.ui.material3.GoreeBehindGlass
 import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
+import com.goreecloud.ui.material3.GoreeFrostedGlass
+import com.goreecloud.ui.material3.GoreeGlassDensity
+import com.goreecloud.ui.material3.GoreeGlassSurface
 import com.goreecloud.ui.material3.GoreeScreenshots
 import org.mozilla.geckoview.GeckoView
 
@@ -124,7 +128,7 @@ private fun Main(way: Way) {
     val tab = b.current
     LaunchedEffect(b.tabs.isEmpty()) { if (b.tabs.isEmpty()) b.open() }
     Box(Modifier.fillMaxSize().background(look.bg)) {
-        PageArea(way, tab)
+        GoreeFrostedGlass(b.settings.glass) { PageArea(way, tab) }
         when (way.screen) {
             Screen.Page -> Unit
             Screen.Tabs -> TabsPage(way)
@@ -177,7 +181,7 @@ private fun PageArea(way: Way, tab: Tab?) {
                 }
             }
             tab.problem?.let { ProblemPage(way, tab, it) }
-        } else if (tab?.private == true) PrivatePage() else NewTabPage(way)
+        } else if (tab?.private == true) PrivatePage() else GoreeBehindGlass(Modifier.fillMaxSize()) { NewTabPage(way) }
 
         val hidden = b.fullscreen || (onPage && !b.barShown && tab.problem == null && !way.finding)
         AnimatedVisibility(!hidden && !way.typing, Modifier.align(Alignment.BottomCenter), slideInVertically { it }, slideOutVertically { it }) {
@@ -199,15 +203,23 @@ private fun BoxScope.Progress(tab: Tab) {
     }
 }
 
-/** The one bar: the address on top, four places below it. */
+/** The one bar. It is frosted over New Tab, and solid over websites: they are drawn apart, so glass cannot see them. */
 @Composable
 private fun Bar(way: Way, tab: Tab?) {
+    val shape = RoundedCornerShape(30.dp)
+    if (tab?.private != true && tab?.url.isNullOrEmpty()) GoreeGlassSurface(Modifier.fillMaxWidth(), shape, GoreeGlassDensity.Bar, 16.dp) { BarInside(way, tab) }
+    else Box(Modifier.fillMaxWidth().shadow(16.dp, shape).clip(shape).background((if (tab?.private == true) Dark else look).bar)) { BarInside(way, tab) }
+}
+
+/** The address on top, four places below it. */
+@Composable
+private fun BarInside(way: Way, tab: Tab?) {
     val b = way.browser
     val c = if (tab?.private == true) Dark else look
     val page = tab != null && tab.url.isNotEmpty()
     // While a tip is open, the place it talks about is lit.
     val lit = if (page && tab.problem == null) b.settings.tip else -1
-    Column(Modifier.fillMaxWidth().shadow(16.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp)).background(c.bar).padding(8.dp), Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(4.dp)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.field), Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
         ) {

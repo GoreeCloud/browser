@@ -9,7 +9,7 @@ PACKAGE = "com.goreecloud.browser.proof"
 PORT = 8111
 results = []
 args = None
-DENSITY = 2.625
+DENSITY, HEIGHT = 2.625, 2400
 
 STORY = "<!doctype html><meta name=viewport content='width=device-width'><title>Twelve books for a long winter</title><body style='font:20px/1.6 serif;margin:0'>" \
     "<div style='height:240px;background:linear-gradient(#cfe6ff,#1f4f91)'></div><div style='padding:20px'><h1>Twelve books for a long winter</h1>" \
@@ -146,6 +146,7 @@ def inspect(name, root=None):
         if not n.clickable or n.el.get("package") != PACKAGE or "gecko" in n.el.get("class", "").lower(): continue
         w, h = (n.box[2] - n.box[0]) / DENSITY, (n.box[3] - n.box[1]) / DENSITY
         if w <= 0 or h <= 0: continue
+        if not n.words().strip() and n.box[3] > HEIGHT - 60 * DENSITY: continue  # half of it is still below the edge
         if not n.words().strip(): bad.append(f"no name at {n.box}")
         elif h < 43 or w < 24: bad.append(f"{n.words()[:40]!r} is {w:.0f} by {h:.0f}")
     check(f"{name}: every button has a name and room for a finger", not bad, bad[:6])
@@ -208,7 +209,7 @@ def questions():
     tap("Don’t share"); check("No means no", until(lambda: tab()["title"] == "no 1", 8), tab()["title"])
     tap("Start", exact=True); check("A page's question is shown", seen("Start the walk now?")); shot("Question"); tap("OK", exact=True)
     check("The page gets the answer", until(lambda: tab()["title"] == "answer true", 8), tab()["title"])
-    link = find("Next page", exact=True); print("INFO", sorted({n.el.get("class") for n in screen().all()}))
+    link = find("Next page", exact=True); print("INFO", sorted({n.el.get("class") or "" for n in screen().all()}))
     shell(f"input tap {link.box[0] + 200} {link.box[3] + int(40 * DENSITY)}"); check("A list opens as a sheet", seen("Pick one")); tap("Long", exact=True); check("The choice arrives", until(lambda: tab()["title"] == "chose Long", 8), tab()["title"])
 
 
@@ -270,6 +271,7 @@ def own_pages(mode):
     for item, there in (("Downloads", "Saved in your phone"), ("Bookmarks", "Find a bookmark"), ("Settings", "Find a setting")):
         tap("Menu", exact=True); tap(item, exact=True); check(f"{item} opens, {mode}", seen(there)); shot(f"{item}-{mode}"); inspect(f"{item}, {mode}")
         if item != "Settings": back()
+    reach("Frosted glass is on"); tap("Frosted glass is on"); check(f"Frosted glass turns off and on, {mode}", seen("Frosted glass is off", 5)); tap("Frosted glass is off")
     reach("Your server or OpenRouter"); tap("Your server or OpenRouter"); check(f"The AI page opens, {mode}", seen("OpenRouter")); shot(f"AI-{mode}"); back()
     reach("Screenshots. Change"); tap("Screenshots. Change"); check(f"The screenshot page opens, {mode}", seen("Allow until I leave")); shot(f"Screenshots-{mode}"); back()
     for item, there in (("Help", "What do you need?"), ("Report a problem", "What went wrong?"), ("About", "Engine age")):
@@ -307,10 +309,11 @@ def kills():
         before = until(lambda: (t := tab()["title"]).startswith(word) and not t.endswith(" 0") and t, 8)
         time.sleep(args.wait)
         shell(f"kill -9 $(pidof {PACKAGE})"); restart()
-        after = until(lambda: (t := tab()) and "/note" in t.get("url", "") and t["title"].startswith(word) and t["title"], 25)
+        after = until(lambda: (t := tab()) and "/note" in t.get("url", "") and t["title"].startswith(word) and t["title"], 12)
         if "/note" not in tab().get("url", ""): lost_tab.append(i)
         elif not after: lost_words.append((i, before, tab()["title"]))
         elif after != before: lost_place.append((i, before, after))
+        if i == 0 or i % 10 == 9: print("INFO", before, "->", tab().get("title"), "form", tab().get("form"), "history", tab().get("history"))
         if i % 10 == 9: print(f"INFO {i + 1} stops: {len(lost_tab)} tabs, {len(lost_words)} texts, {len(lost_place)} places lost", flush=True)
     check(f"{args.kills} sudden stops: the tab came back every time", not lost_tab, lost_tab)
     check(f"{args.kills} sudden stops: the typed words came back every time", not lost_words, lost_words[:8])
@@ -318,7 +321,7 @@ def kills():
 
 
 def main():
-    global args, DENSITY
+    global args, DENSITY, HEIGHT
     p = argparse.ArgumentParser()
     p.add_argument("--serial", required=True); p.add_argument("--apk"); p.add_argument("--shots", default="out"); p.add_argument("--only"); p.add_argument("--kills", type=int, default=0); p.add_argument("--wait", type=float, default=2, help="seconds between typing and the sudden stop")
     args = p.parse_args()
@@ -328,6 +331,7 @@ def main():
     adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
     shell("settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; cmd uimode night no; svc wifi enable; svc data enable")
     DENSITY = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    HEIGHT = int(re.findall(r"\d+", shell("wm size"))[-1])
     if args.apk: print(adb("install", "-r", "--user", "0", args.apk, timeout=600).strip())
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     restart()

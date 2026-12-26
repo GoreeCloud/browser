@@ -168,7 +168,7 @@ internal fun SettingsPage(way: Way) {
         Part("Privacy", "trackers cookies location ads clear sign out data permission") {
             Sentence(pick(if (s.blockTrackers) "Block" else "Allow", "trackers"), Plain(" trackers. Clear cookies "), pick(if (s.cookies == CookieChoice.WhenAsked) "when I ask" else "when I close my last tab", "cookies"), Plain(", or "), pick("now", "clear"), Plain(". Location: "), pick(if (s.askLocation) "ask every time" else "always say no", "location"), Plain(".")) },
         Part("Look", "dark light theme glass blur bigger text size font") {
-            Sentence(pick(lookName(s.look).replaceFirstChar(Char::uppercase), "look"), Plain(", with "), pick(when (s.textPercent) { 100 -> "normal"; 120 -> "larger"; else -> "largest" }, "text"), Plain(" text on websites.")) },
+            Sentence(pick(lookName(s.look).replaceFirstChar(Char::uppercase), "look"), Plain(", with "), Pick(if (s.glass) "frosted glass" else "solid bars", if (s.glass) "Frosted glass is on. Turn it off" else "Frosted glass is off. Turn it on") { s.glass = !s.glass }, Plain(" and "), pick(when (s.textPercent) { 100 -> "normal"; 120 -> "larger"; else -> "largest" }, "text"), Plain(" text on websites.")) },
         Part("Screenshots", "screen recording recent apps capture private") {
             Sentence(Pick(when (shots.app) { GoreeScreenshotMode.Always -> "Always allow"; GoreeScreenshotMode.UntilLeaving -> "Allow until I leave"; GoreeScreenshotMode.Block -> "Block" }, "Screenshots. Change") { way.to(Screen.Screenshots) },
                 Plain(". In private tabs: "), pick(if (s.privateScreenshots) "allow" else "never", "privateshots"), Plain(".")) },

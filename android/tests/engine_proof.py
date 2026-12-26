@@ -379,6 +379,7 @@ def main():
               ("simple tabs", lambda: ten_tabs(simple, "ten simple tabs"))]
     if real:
         steps += [("real tabs", lambda: ten_tabs(real, "ten real pages")),
+                  ("middle tabs", lambda: ten_tabs(real, "ten real pages, only sensitive sites apart", isolation=2)),
                   ("shared tabs", lambda: ten_tabs(real, "ten real pages, sites sharing processes", isolateSites=False))]
     steps += [("sandbox", sandbox)]
     if not args.phone:

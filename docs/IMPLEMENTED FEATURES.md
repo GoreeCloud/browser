@@ -12,7 +12,7 @@ A feature is listed here only when a test drives it in the real app.
 | Tips | Walks through all four, once |
 | Tabs | Opens, closes, selects and sleeps tabs, and says which are asleep |
 | Rewind | Closes a tab and brings it back |
-| Everything comes back | Stops the app without warning, and finds the tab, the place on the page and the typed words again |
+| Everything comes back | Stops the app without warning 100 times, two seconds after typing, and finds the tab, the place on the page and the typed words again |
 | Private tabs | Leave no trail, never reach Rewind, disappear when closed, and stay out of screenshots |
 | Encrypted storage | Looks for typed words in every saved file and finds none. Passwords are never saved |
 | Bookmarks | Adds one from the menu. Folders, search, and import and export files. The file format has its own unit tests |
@@ -22,6 +22,7 @@ A feature is listed here only when a test drives it in the real app.
 | Page questions and lists | Shown as sheets, and the page gets the answer |
 | Clear problem pages | A bad certificate is refused with no way around it. A missing site and no internet are explained. The page opens by itself when the internet returns |
 | Tracker blocking | Counts what was blocked and names it |
+| Frosted glass | The bar is frosted over New Tab, and one word in Settings turns it off |
 | Settings in sentences | Opens and searches every page, in light and dark, and at twice the text size |
 | Help, reports, About | Open in light and dark. A report shows exactly what will be sent |
 | Two widgets | Offered to the home screen, drawn by day and by night |
