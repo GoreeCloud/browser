@@ -1,6 +1,6 @@
 # Architecture
 
-> Proposed. Milestone 0 tests it before anything is built on top.
+> Tested in [milestone 0](MILESTONE-0.md). The decision to go on is still open.
 
 ## Engine decision
 
@@ -46,21 +46,23 @@ Android: Kotlin + Jetpack Compose         Linux: Qt Quick 6.12 + C++
 | Built-in products | Vault, Bookmarks and Open Sync are used as libraries inside Browser, with fixed versions. If a separate Vault app is installed, both open the same vault |
 | Extension host | One per platform, with one shared interface and one shared set of tests |
 | Storage | SQLite on each device. No server is needed |
-| Engine builds | Official prebuilt engines only. |
+| Engine builds | Official prebuilt engines only. On Linux these cannot play H.264 or AAC, so this choice is under review |
+| Page sandbox | Browser checks it and opens no website without it. The Linux engine does not report when half of it is missing |
+| Half-written text | Android uses the engine's saved state. Linux reads and refills the fields itself, never secret ones |
 
 **Data model:** Space, Connection (DNS and proxy), Theme, Extension, Extension record, Tab, Moment (one Rewind entry), Visit, Receipt entry, Site rule, Permission, Approved certificate, Bookmark, Download.
 
 ## Connection: proxy and DNS
 
 - **Linux:** the engine has one proxy setting and one DNS setting for the whole program. A Space with its own connection therefore runs as its own process. This also makes Sealed Spaces stronger, and it costs memory.
-- **Android:** the engine has one DNS setting. A proxy for each Space has to go through my extension host. Milestone 0 tests whether that is reliable. If not, Android gets one proxy for the whole browser and the screen says so.
-- **Proxies that need a sign-in** have a history of failing in Qt WebEngine. If milestone 0 confirms that, a small local relay inside Browser signs in on its behalf and accepts connections only from Browser.
+- **Android:** the engine has one DNS setting. A proxy for each Space has to go through my extension host. Milestone 0 showed that this works without a leak, for web proxies and SOCKS, with a sign-in. Anything that cannot be placed in a Space is blocked.
+- **Proxies that need a sign-in** work on Android. On Linux, web proxies work and SOCKS proxies do not. For those, a small local relay inside Browser signs in on its behalf and accepts connections only from Browser.
 - **Default is the device's own DNS.** Encrypted DNS to an outside company would go around a home DNS filter and switch it off without anyone noticing. The DNS manager offers my own server first and warns before anything bypasses it.
 - Browser changes only its own connection. It never edits network, DNS server or VPN settings.
 
 | Document control | Value |
 | --- | --- |
-| Status | Planning |
-| Internal document revision | rev.1 |
+| Status | Engine proof |
+| Internal document revision | rev.2 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-23T15:27:18-06:00 |
+| Last edited | 2026-12-25T21:45:24-06:00 |

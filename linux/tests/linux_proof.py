@@ -234,8 +234,10 @@ def typed_text():
     time.sleep(2)
     typed = report(began)
     check("Typing reaches the page", typed and typed["name"] == "marigold" and typed["secret"] == str(len(HIDDEN)) and typed["story"] == "a half written story", typed)
-    saved = work / "tab.bin"
-    check("A tab can be saved", b.obey(do="save", path=str(saved))["done"])
+    saved = work / "tab.json"
+    b.obey(do="save", path=str(saved))
+    time.sleep(2)
+    check("A tab can be saved, readable only by its owner", saved.exists() and saved.stat().st_mode & 0o077 == 0)
     b.close(kill=True)
     again = time.time()
     b = Browser("forms")

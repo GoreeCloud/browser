@@ -1,5 +1,4 @@
 // The Linux engine proof. One process is one Space, because Qt WebEngine has one proxy per process.
-#include <QDataStream>
 #include <QFile>
 #include <QGuiApplication>
 #include <QJsonDocument>
@@ -8,9 +7,9 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QSaveFile>
 #include <QSocketNotifier>
 #include <QWebEngineGlobalSettings>
-#include <QWebEngineHistory>
 #include <QtWebEngineCore/qtwebenginecoreglobal.h>
 #include <QtWebEngineQuick/qtwebenginequickglobal.h>
 #include <iostream>
@@ -36,21 +35,17 @@ public:
         return filtered && apart;
     }
 
-    // The engine's own record of a tab: its history, scroll position and typed text.
-    Q_INVOKABLE bool saveTab(QWebEngineHistory *history, const QString &path) {
-        QFile file(path);
+    // Readable only by this account.
+    Q_INVOKABLE bool write(const QString &path, const QString &text) {
+        QSaveFile file(path);
         if (!file.open(QIODevice::WriteOnly)) return false;
         file.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
-        QDataStream out(&file);
-        out << *history;
-        return out.status() == QDataStream::Ok;
+        file.write(text.toUtf8());
+        return file.commit();
     }
-    Q_INVOKABLE bool restoreTab(QWebEngineHistory *history, const QString &path) {
+    Q_INVOKABLE QString read(const QString &path) {
         QFile file(path);
-        if (!file.open(QIODevice::ReadOnly)) return false;
-        QDataStream in(&file);
-        in >> *history;
-        return in.status() == QDataStream::Ok;
+        return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
     }
 };
 

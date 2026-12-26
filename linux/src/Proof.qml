@@ -1,5 +1,6 @@
 import QtQuick
 import QtWebEngine
+import "forms.js" as Forms
 
 // Shows the page and nothing else. The real interface arrives in 0.1, from approved drawings.
 Window {
@@ -41,6 +42,8 @@ Window {
         WebEngineView {
             property string problem: ""
             property int stopped: 0
+            property var refill: null
+            property string refillSite: ""
             anchors.fill: parent
             profile: space.instance()
             settings.playbackRequiresUserGesture: false
@@ -49,6 +52,11 @@ Window {
             onLoadingChanged: info => {
                 if (info.status === WebEngineView.LoadFailedStatus) problem = info.errorString || "failed"
                 if (info.status === WebEngineView.LoadStartedStatus) problem = ""
+                if (info.status === WebEngineView.LoadSucceededStatus && refill) {
+                    // If the site has moved elsewhere since, the text stays out of it.
+                    if (root.site(url) === refillSite) runJavaScript(Forms.refill(refill), WebEngineScript.ApplicationWorld)
+                    refill = null
+                }
             }
             onRenderProcessTerminated: (status, code) => { stopped += 1; problem = "This page stopped" }
             onAuthenticationDialogRequested: request => {
@@ -63,6 +71,8 @@ Window {
         }
     }
 
+    function site(address) { return (/^https?:\/\/[^\/?#]+/i.exec(String(address)) || [""])[0].toLowerCase() }
+
     function show(index) {
         selected = index
         tabs.forEach((tab, i) => { tab.visible = i === index })
@@ -72,7 +82,12 @@ Window {
     function load(tab, order) {
         const start = () => {
             if (!safe) tab.problem = "The page sandbox is off"
-            else if (order.restore) control.restoreTab(tab.history, order.restore)
+            else if (order.restore) {
+                const saved = JSON.parse(control.read(order.restore))
+                tab.refillSite = site(saved.url)
+                tab.refill = saved.fields
+                tab.url = saved.url
+            }
             else tab.url = order.url
         }
         if (checked) start()
@@ -90,7 +105,10 @@ Window {
             break
         case "select": show(order.index); break
         case "freeze": tab.lifecycleState = WebEngineView.LifecycleState.Discarded; break
-        case "save": done = control.saveTab(tab.history, order.path); break
+        case "save":
+            tab.runJavaScript(Forms.collect, WebEngineScript.ApplicationWorld, found =>
+                control.write(order.path, JSON.stringify({ url: String(tab.url), fields: JSON.parse(found || "[]") })))
+            break
         }
         return JSON.stringify({ done: done, selected: selected, tabs: tabs.map(t => ({
             url: String(t.url), title: t.title, loading: t.loading, problem: t.problem, stopped: t.stopped,
