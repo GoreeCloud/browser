@@ -26,6 +26,14 @@ def shell(command, **kw):
     return adb("shell", command, **kw)
 
 
+def touch(command):
+    """Taps and typing go to our own page only, never to whatever else is on the screen."""
+    front = shell("dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity:' | head -1")
+    if PACKAGE not in front:
+        raise RuntimeError("Another app is in front, so nothing was typed")
+    shell("input " + command)
+
+
 def control(method, **values):
     arg = base64.b64encode(json.dumps(values).encode()).decode()
     out = shell(f"content call --uri content://{PACKAGE}.controls --method {method} --arg {arg}")
@@ -157,7 +165,8 @@ def spaces(home):
         check(f"{space}: nothing arrives any other way", mine and {e["via"] for e in mine} == {via}, sorted({(e["via"], e["host"]) for e in mine if e["via"] != via}))
         facts[f"{space} notes"] = [e["q"] for e in mine if e.get("path") == "/note"]
         facts[f"{space} arrived"] = asked
-    check("No WebRTC packet skips the proxy", not [e for e in net.entries(began) if e["via"] == "udp"])
+    if not args.phone:
+        check("No WebRTC packet skips the proxy", not [e for e in net.entries(began) if e["via"] == "udp"])
     # The same site in two Spaces: a background worker there could belong to either one.
     began = time.time()
     for space in ("work", "travel"):
@@ -175,7 +184,8 @@ def spaces(home):
     time.sleep(12)
     check("Control: the direct Space connects directly", any(e["via"] == "direct" for e in net.entries(began)))
     facts["control udp"] = len([e for e in net.entries(began) if e["via"] == "udp"])
-    check("Control: the recorder does see WebRTC when it is direct", facts["control udp"] > 0, facts["control udp"])
+    if not args.phone:  # video call packets cannot travel over the USB link
+        check("Control: the recorder does see WebRTC when it is direct", facts["control udp"] > 0, facts["control udp"])
 
 
 def recorded():
@@ -236,15 +246,15 @@ def typed_text(home):
         return rows[-1]["q"] if rows else None
 
     def tapped():
-        shell(f"input tap {size[0] // 2} {size[1] * 7 // 100 + 60}")
+        touch(f"tap {size[0] // 2} {size[1] * 7 // 100 + 60}")
         time.sleep(2)
         r = report(began)
         return r and r.get("at") == "name" and r
     where = until(tapped, 20)
     check("The page takes the keyboard", where, report(began))
-    shell("input text marigold")
-    shell("input keyevent 61"); shell("input text " + HIDDEN)
-    shell("input keyevent 61"); shell("input text a%shalf%swritten%sstory")
+    touch("text marigold")
+    touch("keyevent 61"); touch("text " + HIDDEN)
+    touch("keyevent 61"); touch("text a%shalf%swritten%sstory")
     time.sleep(2)
     typed = report(began)
     check("Typing reaches the page", typed and typed["name"] == "marigold" and typed["secret"] == str(len(HIDDEN)) and typed["story"] == "a half written story", typed)
@@ -278,7 +288,7 @@ def ten_tabs(addresses, name, **options):
         if i in (1, 5, 10):
             m = memory()
             s = control("status")
-            steps.append({"tabs": i, "total_mb": m["total_mb"], "available_mb": m["available_mb"], "live": sum(t["live"] for t in s["tabs"]), "processes": len(m["processes"])})
+            steps.append({"tabs": i, "total_mb": m["total_mb"], "available_mb": m["available_mb"], "swapped_mb": sum(p[2] for p in m["processes"]), "live": sum(t["live"] for t in s["tabs"]), "processes": len(m["processes"])})
     final = control("status")
     after = memory()
     for index in (0, 4, 9):
@@ -318,6 +328,7 @@ def main():
     p.add_argument("--capture")
     p.add_argument("--phone", action="store_true")
     p.add_argument("--pages")
+    p.add_argument("--only", help="step names, separated by commas")
     p.add_argument("--out", default="proof.json")
     p.add_argument("--shots")
     args = p.parse_args()
@@ -327,7 +338,7 @@ def main():
         for port in (net.WEB, net.HTTP_PROXY, net.SOCKS_PROXY):
             adb("reverse", f"tcp:{port}", f"tcp:{port}")
     if args.apk:
-        print(adb("install", "-r", args.apk, timeout=300).strip())
+        print(adb("install", "-r", "--user", "0", args.apk, timeout=600).strip())
     simple = [f"http://{home}:{net.WEB}/page/{i}" for i in range(1, 11)]
     real = [l.strip() for l in open(args.pages) if l.strip()] if args.pages else None
     steps = [("start", lambda: restart(clear_tabs=True, spaces={"personal": None}))]
@@ -340,12 +351,14 @@ def main():
               ("simple tabs", lambda: ten_tabs(simple, "ten simple tabs"))]
     if real:
         steps += [("real tabs", lambda: ten_tabs(real, "ten real pages")),
-                  ("real tabs, sites together", lambda: ten_tabs(real, "ten real pages, sites sharing processes", isolateSites=False))]
+                  ("shared tabs", lambda: ten_tabs(real, "ten real pages, sites sharing processes", isolateSites=False))]
     steps += [("sandbox", sandbox)]
     if not args.phone:
         steps.append(("killed", killed_page))
     steps.append(("permissions", permissions_used))
     for name, step in steps:
+        if args.only and name not in args.only.split(","):
+            continue
         try:
             step()
         except Exception as error:

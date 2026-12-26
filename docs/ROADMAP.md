@@ -23,7 +23,7 @@ Later: Windows, a TV version, and a Servo experiment.
 
 | Risk | Response |
 | --- | --- |
-| GeckoView is too heavy for phones with little memory | Measure in milestone 0, before building anything on top. The fallback is Lite Browser on those phones |
+| GeckoView is heavy on phones with little memory | Measured: ten websites fit in about 900 MB, but only some stay awake. Rewind must save every tab before it sleeps and bring it back exactly. The fallback is Lite Browser |
 | The scope is now as large as a commercial browser's | Each milestone is useful by itself. The extensions platform comes last, because everything else works without it |
 | Vault, Bookmarks and Open Sync are not ready | Browser waits for each one's own checks instead of building a temporary copy |
 | A password manager is the most attractive target in the browser | It opens only with a fingerprint or passphrase, runs apart from web pages, and gets its own security review |
@@ -37,6 +37,6 @@ Later: Windows, a TV version, and a Servo experiment.
 | Document control | Value |
 | --- | --- |
 | Status | Milestone 0 |
-| Internal document revision | rev.3 |
+| Internal document revision | rev.4 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-25T21:45:24-06:00 |
+| Last edited | 2026-12-25T22:15:26-06:00 |
