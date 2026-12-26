@@ -49,6 +49,9 @@ internal fun Say(
     lines: Int = Int.MAX_VALUE, align: TextAlign? = null, height: TextUnit = 1.4.em,
 ) = Text(text, modifier, color, fontSize = size, fontWeight = weight, lineHeight = height, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align, letterSpacing = 0.sp)
 
+/** Names stay on one line, unless someone needs much bigger text. */
+internal val nameLines @Composable get() = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 3 else 1
+
 @Composable
 internal fun Title(text: String, modifier: Modifier = Modifier, size: TextUnit = 30.sp, color: Color = look.fg) =
     Say(text, modifier.semantics { heading() }, size, color, FontWeight.Bold, height = 1.15.em)
@@ -125,8 +128,8 @@ internal class Pick(val text: String, val name: String = text, val onClick: () -
 @Composable
 internal fun Sentence(vararg bits: Bit, size: TextUnit = 17.sp, plain: Color = look.fg, pick: Color = look.link) {
     FlowRow(verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
-        // A full stop or comma stays with the choice before it, never alone on the next line.
-        val mark = Regex("^[.,:]\\s*")
+        // A full stop, comma or space stays with the choice before it, never alone at the start of the next line.
+        val mark = Regex("^[.,:]?\\s*")
         bits.forEachIndexed { i, bit ->
             when (bit) {
                 is Plain -> Regex("\\s*\\S+\\s*").findAll(if (i > 0 && bits[i - 1] is Pick) bit.text.replace(mark, "") else bit.text).forEach { Say(it.value, size = size, color = plain) }
@@ -134,7 +137,7 @@ internal fun Sentence(vararg bits: Bit, size: TextUnit = 17.sp, plain: Color = l
                     Box(Modifier.weight(1f, false).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = bit.onClick).semantics { contentDescription = bit.name }, Alignment.Center) {
                         Say(bit.text, Modifier.clearAndSetSemantics { }.drawBehind { drawLine(pick, Offset(0f, this.size.height), Offset(this.size.width, this.size.height), 2.dp.toPx()) }, size, pick, FontWeight.Bold)
                     }
-                    (bits.getOrNull(i + 1) as? Plain)?.let { mark.find(it.text)?.value }?.let { Say(it, size = size, color = plain) }
+                    (bits.getOrNull(i + 1) as? Plain)?.let { mark.find(it.text)?.value }?.takeIf { it.isNotEmpty() }?.let { Say(it, size = size, color = plain) }
                 }
             }
         }

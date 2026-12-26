@@ -123,7 +123,7 @@ internal fun BookmarksPage(way: Way) {
             items(found, { it.id }) { m ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { b.open(m.url); way.page() }.semantics(mergeDescendants = true) { }.padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                        Shot(null, m.url, 48); Column { Say(m.title, size = 16.sp, weight = FontWeight.SemiBold, lines = 1); Say(Pages.site(m.url), size = 13.5.sp, color = look.soft, lines = 1) }
+                        Shot(null, m.url, 48); Column { Say(m.title, size = 16.sp, weight = FontWeight.SemiBold, lines = nameLines); Say(Pages.site(m.url), size = 13.5.sp, color = look.soft, lines = 1) }
                     }
                     Tap("more", "More for ${m.title}") { asked = m }
                 }
@@ -187,7 +187,7 @@ internal fun SettingsPage(way: Way) {
             if (shown.isEmpty()) Say("No setting matches. Try another word, or look in Help.", Modifier.padding(vertical = 18.dp), 16.sp, look.soft)
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(22.dp)) {
-                Words("Downloads") { way.to(Screen.Downloads) }; Words("Help") { way.to(Screen.Help) }; Words("Report a problem") { way.to(Screen.Report) }; Words("About") { way.to(Screen.About) }
+                Words("Downloads") { way.to(Screen.Downloads) }; Words("Help") { way.to(Screen.Help) }; Words("Report a problem") { way.idea = false; way.to(Screen.Report) }; Words("About") { way.to(Screen.About) }
             }
         }
     }
@@ -240,8 +240,9 @@ internal fun HelpPage(way: Way) {
                 Line()
             }
             if (found.isEmpty()) Say("No answer for that yet. You can ask by reporting a problem.", Modifier.padding(vertical = 18.dp), 16.sp, look.soft)
-            Words("Report a problem", Modifier.padding(top = 6.dp)) { way.to(Screen.Report) }
+            Words("Report a problem", Modifier.padding(top = 6.dp)) { way.idea = false; way.to(Screen.Report) }
             Words("Show the tips again") { way.browser.settings.tip = 0; way.page() }
+            Words("Privacy and security") { way.open("$HOME/blob/main/SECURITY.md") }
         }
     }
 }
@@ -252,7 +253,7 @@ internal fun ReportPage(way: Way) {
     val saved = remember { shelf.text("report")?.split('\u0000').orEmpty() }
     var what by remember { mutableStateOf(saved.getOrElse(0) { "" }) }
     var doing by remember { mutableStateOf(saved.getOrElse(1) { "" }) }
-    var idea by remember { mutableStateOf(false) }
+    var idea by way::idea
     var version by remember { mutableStateOf(true) }
     var phone by remember { mutableStateOf(true) }
     var preview by remember { mutableStateOf(false) }
@@ -292,7 +293,7 @@ internal fun AboutPage(way: Way) {
     LazyColumn(Modifier.fillMaxSize().background(look.bg).aboveButtons()) {
         item {
             Box(Modifier.fillMaxWidth().height(280.dp)) {
-                Landscape(look.dark, Modifier.fillMaxWidth().height(236.dp), "M-10 480C100 440 240 500 400 440")
+                Landscape(look.dark, Modifier.fillMaxWidth().height(236.dp), "M-10 480C100 440 240 500 400 440", pines = listOf(Pine(344f, 352f, .8f), Pine(366f, 364f, 1.05f), Pine(30f, 470f, 1.3f)))
                 Box(Modifier.statusBarsPadding().padding(12.dp, 8.dp)) { Tap("back", "Back", color = if (look.dark) Color.White else Navy, size = 24.dp) { way.to(Screen.Settings) } }
                 Box(Modifier.align(Alignment.BottomStart).padding(start = 24.dp).clip(RoundedCornerShape(26.dp)).background(look.bg).padding(6.dp)) { Mark(88.dp) }
             }
@@ -306,8 +307,9 @@ internal fun AboutPage(way: Way) {
                 ).forEach { (name, value) -> Line(); Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }.padding(vertical = 11.dp), Arrangement.spacedBy(16.dp)) { Say(name, color = look.soft); Say(value, Modifier.weight(1f), weight = FontWeight.SemiBold, align = androidx.compose.ui.text.style.TextAlign.End) } }
                 Line()
                 listOf(
-                    "Help and answers" to { way.to(Screen.Help) }, "Report a problem" to { way.to(Screen.Report) }, "What’s new" to { way.open("$HOME/blob/main/docs/CHANGELOGS.md") }, "Known issues" to { way.open("$HOME/issues") },
-                    "Source code" to { way.open(HOME) }, "Thanks and licenses" to { way.to(Screen.Licenses) }, "Privacy and security" to { way.open("$HOME/blob/main/SECURITY.md") },
+                    "Help and answers" to { way.to(Screen.Help) }, "Report a problem" to { way.idea = false; way.to(Screen.Report) }, "Suggest something" to { way.idea = true; way.to(Screen.Report) },
+                    "What’s new" to { way.open("$HOME/blob/main/docs/CHANGELOGS.md") }, "Known issues" to { way.open("$HOME/issues") }, "Source code" to { way.open(HOME) },
+                    "Thanks and licenses" to { way.to(Screen.Licenses) }, "Report a security flaw" to { way.open("$HOME/security/advisories/new") },
                 ).chunked(2).forEach { pair -> Row(Modifier.fillMaxWidth()) { pair.forEach { (name, go) -> Box(Modifier.weight(1f)) { Words(name, onClick = go) } }; if (pair.size == 1) Spacer(Modifier.weight(1f)) } }
                 Say("Part of GoreeCloud. Free and open source.", Modifier.padding(top = 12.dp).navigationBarsPadding(), 13.sp, look.soft)
             }

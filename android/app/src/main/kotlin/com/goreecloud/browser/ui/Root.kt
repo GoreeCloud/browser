@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,8 @@ class Way(val browser: Browser, val screenshots: GoreeScreenshots) {
     /** The names of private tabs are on screen. */
     var privateList by mutableStateOf(false)
     var step by mutableIntStateOf(1)
+    /** The report page is for a suggestion, not a problem. */
+    var idea by mutableStateOf(false)
     /** The view on screen, so a picture can be taken before leaving it. */
     var view: GeckoView? = null
 
@@ -68,10 +71,18 @@ class Way(val browser: Browser, val screenshots: GoreeScreenshots) {
 fun BrowserApp(way: Way) {
     val dark = when (way.browser.settings.look) { LookChoice.Phone -> isSystemInDarkTheme(); LookChoice.Light -> false; LookChoice.Dark -> true }
     GoreeCloudExpressiveTheme(customAccent = if (dark) Sky else Light.link, darkTheme = dark) {
-        CompositionLocalProvider(LocalLook provides if (dark) Dark else Light) {
-            SystemBars(way, dark)
-            KeepPrivate(way)
-            if (!way.browser.settings.ready) Setup(way) else Main(way)
+        val l = if (dark) Dark else Light
+        // The shared AI and screenshot pages use these roles, so they match Browser's own pages.
+        val scheme = MaterialTheme.colorScheme.copy(
+            background = l.bg, onBackground = l.fg, surface = l.bg, onSurface = l.fg, onSurfaceVariant = l.soft, outlineVariant = l.line,
+            surfaceContainerHigh = l.sheet, primary = l.link, onPrimary = if (dark) Navy else Color.White, primaryContainer = l.pick, onPrimaryContainer = l.fg,
+        )
+        MaterialTheme(scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
+            CompositionLocalProvider(LocalLook provides l) {
+                SystemBars(way, dark)
+                KeepPrivate(way)
+                if (!way.browser.settings.ready) Setup(way) else Main(way)
+            }
         }
     }
 }
@@ -194,6 +205,8 @@ private fun Bar(way: Way, tab: Tab?) {
     val b = way.browser
     val c = if (tab?.private == true) Dark else look
     val page = tab != null && tab.url.isNotEmpty()
+    // While a tip is open, the place it talks about is lit.
+    val lit = if (page && tab.problem == null) b.settings.tip else -1
     Column(Modifier.fillMaxWidth().shadow(16.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp)).background(c.bar).padding(8.dp), Arrangement.spacedBy(4.dp)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.field), Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
@@ -216,14 +229,14 @@ private fun Bar(way: Way, tab: Tab?) {
             else if (page) Spacer(Modifier.width(12.dp))
         }
         Row(Modifier.fillMaxWidth()) {
-            @Composable fun place(glyph: String, name: String, said: String = name, on: Boolean = true, go: () -> Unit) = Column(
-                Modifier.weight(1f).heightIn(min = 50.dp).clip(RoundedCornerShape(18.dp)).clickable(on, role = Role.Button, onClick = go).clearAndSetSemantics { contentDescription = said; role = Role.Button; if (!on) disabled(); onClick { if (on) go(); true } }.padding(vertical = 4.dp),
+            @Composable fun place(glyph: String, name: String, said: String = name, on: Boolean = true, tip: Int = -2, go: () -> Unit) = Column(
+                Modifier.weight(1f).heightIn(min = 50.dp).clip(RoundedCornerShape(18.dp)).background(if (tip == lit) c.pick else Color.Transparent).clickable(on, role = Role.Button, onClick = go).clearAndSetSemantics { contentDescription = said; role = Role.Button; if (!on) disabled(); onClick { if (on) go(); true } }.padding(vertical = 4.dp),
                 Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
             ) { Glyph(glyph, if (on) c.fg else c.soft.copy(alpha = .6f), 21.dp); Say(name, size = 12.sp, color = if (on) c.fg else c.soft, weight = FontWeight.SemiBold, lines = 1) }
             place("back", "Back", on = tab?.canGoBack == true) { b.back() }
-            place("rewind", "Rewind") { way.to(Screen.Rewind) }
-            place("tabs", "Tabs, ${b.tabs.count { it.url.isNotEmpty() }}", "Tabs, ${b.tabs.count { it.url.isNotEmpty() }} open") { way.to(Screen.Tabs) }
-            place("menu", "Menu") { way.menu = true }
+            place("rewind", "Rewind", tip = 1) { way.to(Screen.Rewind) }
+            place("tabs", "Tabs, ${b.tabs.count { it.url.isNotEmpty() }}", "Tabs, ${b.tabs.count { it.url.isNotEmpty() }} open", tip = 2) { way.to(Screen.Tabs) }
+            place("menu", "Menu", tip = 3) { way.menu = true }
         }
     }
 }

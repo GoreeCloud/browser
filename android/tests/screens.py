@@ -20,6 +20,8 @@ ASK = """<!doctype html><meta name=viewport content='width=device-width'><title>
 <a href='/file.bin' style='display:block;height:80px'>Get the map</a><a href='/again' style='display:block;height:80px'>Next page</a>
 <select style='height:80px;width:90%' onchange="say('chose '+this.value)"><option>Short<option>Long</select>
 <p id=o>waiting</p><script>function say(t){document.title=t;document.getElementById('o').textContent=t}</script>"""
+NOTE = """<!doctype html><meta name=viewport content='width=device-width'><title>empty</title><body style='margin:0'><textarea id=t style='width:100%;height:200px;font:20px serif'></textarea>
+<div style='height:4000px'></div><script>setInterval(()=>document.title=(t.value||'empty')+' at '+Math.round(scrollY/100),200)</script>"""
 SIZE, slow = 6_000_000, {"wait": .05}
 
 
@@ -43,7 +45,7 @@ class Site(http.server.BaseHTTPRequestHandler):
             except OSError:
                 pass
             return
-        body = {"/story": STORY, "/ask": ASK, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path)
+        body = {"/story": STORY, "/note": NOTE, "/ask": ASK, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path)
         self.send_response(200 if body else 404)
         data = (body or "").encode()
         self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
@@ -206,8 +208,8 @@ def questions():
     tap("Don’t share"); check("No means no", until(lambda: tab()["title"] == "no 1", 8), tab()["title"])
     tap("Start", exact=True); check("A page's question is shown", seen("Start the walk now?")); shot("Question"); tap("OK", exact=True)
     check("The page gets the answer", until(lambda: tab()["title"] == "answer true", 8), tab()["title"])
-    list_ = until(lambda: next((n for n in screen().all() if n.el.get("class") == "android.widget.Spinner"), None), 8)
-    shell(f"input tap {(list_.box[0] + list_.box[2]) // 2} {(list_.box[1] + list_.box[3]) // 2}"); check("A list opens as a sheet", seen("Pick one")); tap("Long", exact=True); check("The choice arrives", until(lambda: tab()["title"] == "chose Long", 8), tab()["title"])
+    link = find("Next page", exact=True); print("INFO", sorted({n.el.get("class") for n in screen().all()}))
+    shell(f"input tap {link.box[0] + 200} {link.box[3] + int(40 * DENSITY)}"); check("A list opens as a sheet", seen("Pick one")); tap("Long", exact=True); check("The choice arrives", until(lambda: tab()["title"] == "chose Long", 8), tab()["title"])
 
 
 def downloads():
@@ -296,20 +298,29 @@ def restart():
 
 def kills():
     """Type, kill the app without warning, start it again, and look for the words. Many times."""
-    control("settings", ready=True, tip=4); lost = []
+    control("settings", ready=True, tip=4); lost_tab, lost_words, lost_place = [], [], []
     for i in range(args.kills):
         for _ in range(len(control("status")["tabs"])): control("close", index=0)
-        control("open", url=f"{HOME}/story")
-        loaded("/story"); shell("input swipe 500 1500 500 700 200"); time.sleep(1.6)
+        control("open", url=f"{HOME}/note"); loaded("/note")
+        word = f"word{i}"
+        shell("input tap 500 400"); time.sleep(.5); shell(f"input text {word}"); shell("input keyevent 111"); shell("input swipe 500 1700 500 900 200")
+        before = until(lambda: (t := tab()["title"]).startswith(word) and not t.endswith(" 0") and t, 8)
+        time.sleep(args.wait)
         shell(f"kill -9 $(pidof {PACKAGE})"); restart()
-        if not loaded("/story", 30): lost.append(i)
-    check(f"{args.kills} sudden stops, and the page came back every time", not lost, lost)
+        after = until(lambda: (t := tab()) and "/note" in t.get("url", "") and t["title"].startswith(word) and t["title"], 25)
+        if "/note" not in tab().get("url", ""): lost_tab.append(i)
+        elif not after: lost_words.append((i, before, tab()["title"]))
+        elif after != before: lost_place.append((i, before, after))
+        if i % 10 == 9: print(f"INFO {i + 1} stops: {len(lost_tab)} tabs, {len(lost_words)} texts, {len(lost_place)} places lost", flush=True)
+    check(f"{args.kills} sudden stops: the tab came back every time", not lost_tab, lost_tab)
+    check(f"{args.kills} sudden stops: the typed words came back every time", not lost_words, lost_words[:8])
+    check(f"{args.kills} sudden stops: the place on the page came back every time", not lost_place, lost_place[:8])
 
 
 def main():
     global args, DENSITY
     p = argparse.ArgumentParser()
-    p.add_argument("--serial", required=True); p.add_argument("--apk"); p.add_argument("--shots", default="out"); p.add_argument("--only"); p.add_argument("--kills", type=int, default=0)
+    p.add_argument("--serial", required=True); p.add_argument("--apk"); p.add_argument("--shots", default="out"); p.add_argument("--only"); p.add_argument("--kills", type=int, default=0); p.add_argument("--wait", type=float, default=2, help="seconds between typing and the sudden stop")
     args = p.parse_args()
     if not args.serial.startswith("emulator-"): sys.exit("Emulator only")
     pathlib.Path(args.shots).mkdir(exist_ok=True, parents=True)

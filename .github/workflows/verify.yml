@@ -145,6 +145,51 @@ jobs:
           path: out
           retention-days: 7
 
+  android-stops:
+    # Slow, so it runs only when the pull request carries this label.
+    if: contains(github.event.pull_request.labels.*.name, 'long-test')
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: platform-tools
+      - run: sdkmanager --install "emulator" "system-images;android-36;default;x86_64"
+      - run: gh run download "$GITHUB_RUN_ID" -n proof-apks -D apks
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Stop Browser suddenly 100 times
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libpulse0
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/a" ANDROID_AVD_HOME="$RUNNER_TEMP/a/avd"; mkdir -p "$ANDROID_AVD_HOME" out
+          printf 'no\n' | avdmanager create avd -n qa -k 'system-images;android-36;default;x86_64' -d pixel_6 -p "$ANDROID_AVD_HOME/qa.avd"
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5584 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 6144 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb -s emulator-5584 emu kill || true' EXIT
+          timeout 300 bash -c 'until [ "$(adb -s emulator-5584 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
+          adb -s emulator-5584 root; sleep 3; adb -s emulator-5584 wait-for-device
+          adb -s emulator-5584 shell input keyevent 82
+          adb -s emulator-5584 logcat -G 8M
+          status=0
+          python3 -u android/tests/screens.py --serial emulator-5584 --apk "$(ls apks/*x86_64*.apk)" --shots out --only kills --kills 100 || status=$?
+          adb -s emulator-5584 logcat -d > out/logcat.txt
+          exit $status
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: stop-results
+          path: out
+          retention-days: 7
+
   linux-proof:
     runs-on: ubuntu-24.04
     timeout-minutes: 45

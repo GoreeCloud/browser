@@ -133,12 +133,15 @@ internal fun ProblemPage(way: Way, tab: Tab, p: Problem) {
     val b = way.browser
     var detail by remember(p) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(look.bg).verticalScroll(rememberScrollState())) {
-        val night = look.dark || p.kind == Problem.Kind.Offline && look.dark
-        Landscape(night, Modifier.fillMaxWidth().height(300.dp), trail = if (p.kind == Problem.Kind.Unsafe) "" else "M-10 470C80 440 150 460 190 430",
+        Landscape(look.dark, Modifier.fillMaxWidth().height(330.dp), trail = if (p.kind == Problem.Kind.Unsafe) "" else "M-10 470C80 440 150 460 190 430",
             label = if (p.kind == Problem.Kind.Unsafe) "A bridge with its middle missing" else "A signpost where the path ends") { if (p.kind == Problem.Kind.Unsafe) brokenBridge() else signpost() }
         Column(Modifier.padding(24.dp, 22.dp)) {
             Title(p.title, size = 26.sp)
-            Say(p.words, Modifier.padding(top = 8.dp), 16.sp)
+            val site = Pages.site(tab.url)
+            androidx.compose.material3.Text(androidx.compose.ui.text.buildAnnotatedString {
+                append(p.words)
+                p.words.indexOf(site).takeIf { it >= 0 && site.isNotEmpty() }?.let { addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold), it, it + site.length) }
+            }, Modifier.padding(top = 8.dp), look.fg, fontSize = 16.sp, lineHeight = 22.4.sp, letterSpacing = 0.sp)
             Say(p.advice, Modifier.padding(top = 10.dp, bottom = 16.dp), color = look.soft)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val leave: () -> Unit = { if (!b.back()) b.close(listOf(tab)) }
@@ -209,7 +212,7 @@ internal fun AddressPage(way: Way) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(20.dp)).background(if (i == 0) c.pick else Color.Transparent).clickable(role = Role.Button, onClick = idea.go).padding(horizontal = 14.dp, vertical = 8.dp),
                         Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                         Glyph(idea.glyph, c.link)
-                        Column(Modifier.weight(1f)) { Say(idea.title, size = 16.sp, weight = FontWeight.SemiBold, lines = 1); Say(idea.words, size = 13.5.sp, color = c.soft, lines = 1) }
+                        Column(Modifier.weight(1f)) { Say(idea.title, size = 16.sp, weight = FontWeight.SemiBold, lines = nameLines); Say(idea.words, size = 13.5.sp, color = c.soft, lines = nameLines) }
                     }
                 }
                 item {
@@ -302,7 +305,7 @@ private fun TabRow(way: Way, tab: Tab, picking: Boolean, picked: Boolean, toggle
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(if (here || picked) look.pick else Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).clickable(role = if (picking) Role.Checkbox else Role.Button) { if (picking) toggle() else { b.select(tab); way.page() } }.semantics(mergeDescendants = true) { if (picking) toggleableState = androidx.compose.ui.state.ToggleableState(picked) }.padding(12.dp, 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Shot(tab, tab.url)
-            Column(Modifier.weight(1f)) { Say(tab.name, size = 16.sp, weight = FontWeight.SemiBold, lines = 1); Say(state, size = 13.5.sp, color = look.soft, lines = 1) }
+            Column(Modifier.weight(1f)) { Say(tab.name, size = 16.sp, weight = FontWeight.SemiBold, lines = nameLines); Say(state, size = 13.5.sp, color = look.soft, lines = nameLines) }
         }
         if (picking) Box(Modifier.size(48.dp), Alignment.Center) { if (picked) Glyph("check", look.link, 24.dp, weight = 2.4f) else Box(Modifier.size(22.dp).border(2.dp, look.soft, CircleShape)) }
         else Tap("x", "Close ${tab.name}") { b.close(listOf(tab)) }
