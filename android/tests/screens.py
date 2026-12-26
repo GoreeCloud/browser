@@ -21,7 +21,7 @@ ASK = """<!doctype html><meta name=viewport content='width=device-width'><title>
 <select style='height:80px;width:90%' onchange="say('chose '+this.value)"><option>Short<option>Long</select>
 <p id=o>waiting</p><script>function say(t){document.title=t;document.getElementById('o').textContent=t}</script>"""
 NOTE = """<!doctype html><meta name=viewport content='width=device-width'><title>empty</title><body style='margin:0'><textarea id=t style='width:100%;height:200px;font:20px serif'></textarea>
-<div style='height:4000px'></div><script>setInterval(()=>document.title=(t.value||'empty')+' at '+Math.round(scrollY/100),200)</script>"""
+<div style='height:4000px'></div><script>setInterval(()=>document.title=(t.value||'empty')+' at '+Math.round(scrollY),200)</script>"""
 SIZE, slow = 6_000_000, {"wait": .05}
 
 
@@ -311,11 +311,15 @@ def kills():
         def still():
             one = tab()["title"]; time.sleep(.7)
             return one == tab()["title"] and not one.startswith("empty") and not one.endswith(" 0") and one
-        before = until(still, 12)
+        before = until(still, 6)
+        if not before:  # the emulator dropped the swipe, so the page never moved
+            shell("input swipe 500 1700 500 900 200"); before = until(still, 12)
         time.sleep(args.wait)
         shell(f"kill -9 $(pidof {PACKAGE})"); restart()
         after = until(lambda: (t := tab()) and "/note" in t.get("url", "") and before and t["title"].split(" at ")[0] == before.split(" at ")[0] and not t["title"].endswith(" 0") and t["title"], 12)
-        after = until(lambda: tab()["title"] == before and before, 3) or after and tab()["title"]
+        place = lambda title: int(title.split(" at ")[1])
+        # Four pixels are less than the thickness of a letter.
+        after = after and (until(lambda: abs(place(tab()["title"]) - place(before)) <= 4 and before, 3) or tab()["title"])
         if "/note" not in tab().get("url", ""): lost_tab.append(i)
         elif not after: lost_words.append((i, before, tab()["title"]))
         elif after != before: lost_place.append((i, before, after))
