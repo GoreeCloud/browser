@@ -2,7 +2,7 @@
 
 A feature is listed here only when a test drives it in the real app.
 
-**Tested in:** 0.1.0-dev.2 on Android 16, on an emulator, by `android/tests/screens.py`, `android/tests/engine_proof.py` and the unit tests. Not released.
+**Tested in:** 0.1.0-dev.3 on Android 16, on an emulator, by `android/tests/screens.py`, `android/tests/engine_proof.py` and the unit tests. Not released.
 
 | Feature | What the test does |
 | --- | --- |

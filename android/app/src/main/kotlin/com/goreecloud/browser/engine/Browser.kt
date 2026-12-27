@@ -87,6 +87,9 @@ class Browser private constructor(val context: Context) {
     var host: Host? = null
     /** Raised while a page scrolls, so the bar can step aside. */
     var barShown by mutableStateOf(true)
+    /** How often the bars left or came back while someone scrolled. For tests: it must not go up and down in one swipe. */
+    var barTurns = 0
+        private set
     var fullscreen by mutableStateOf(false)
     var onChange: () -> Unit = {}
 
@@ -363,11 +366,13 @@ class Browser private constructor(val context: Context) {
                 if (tab !== current || scrollY == last) return
                 if (run != 0 && (scrollY > last) == (last > edge)) run++ else { edge = last; run = 1 }
                 last = scrollY
+                val before = barShown
                 // A finger moves the page in many small steps. One single jump is the page itself, making use of the
                 // room the bars just gave it, and says nothing about what someone wants.
                 if (scrollY < 40) barShown = true
                 else if (run >= 2 && scrollY - edge > 24) barShown = false
                 else if (run >= 2 && scrollY - edge < -24) barShown = true
+                if (barShown != before) barTurns++
             }
         }
         session.promptDelegate = Prompts(this, tab)

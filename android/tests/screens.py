@@ -47,7 +47,7 @@ class Site(http.server.BaseHTTPRequestHandler):
             except OSError:
                 pass
             return
-        body = {"/story": STORY, "/note": NOTE, "/ask": ASK, "/pinned": PINNED, "/slow": STORY, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path)
+        body = {"/story": STORY, "/note": NOTE, "/ask": ASK, "/pinned": PINNED, "/slow": STORY, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path.split("?")[0])
         if self.path == "/slow": time.sleep(slow["page"])
         self.send_response(200 if body else 404)
         data = (body or "").encode()
@@ -172,6 +172,15 @@ def above(n):
 
 def keyboard_away():
     if "mInputShown=true" in shell("dumpsys input_method"): shell("input keyevent 4"); time.sleep(.8)
+
+
+def clear_way():
+    """An emulator's own System UI can freeze. Its hidden notice then takes every tap and every key, so it is started again."""
+    if "Application Not Responding: com.android.systemui" not in shell("dumpsys window | grep mCurrentFocus"): return
+    print("INFO the emulator's System UI froze and was started again", flush=True)
+    shell("kill -9 $(pidof com.android.systemui)")
+    until(lambda: PACKAGE in shell("dumpsys window | grep mCurrentFocus"), 40, 2) or shell(f"am start -W -n {PACKAGE}/com.goreecloud.browser.MainActivity")
+    time.sleep(3)
 
 
 def back(): shell("input keyevent 4"); time.sleep(.8)
@@ -348,6 +357,14 @@ def bars():
     if not calm[0]: shell("input swipe 500 900 500 1200 200"); time.sleep(1)
     check("The Home button is beside the address", (home := edge("Home")) and home[2] <= edge("Change address")[0], (home, edge("Change address")))
     check("A small move up brings both back", find("All Tabs") and find("Change address"))
+    # Slow and quick swipes from the very top: the page follows the whole finger, and the bars leave once, without flicker.
+    moved = []
+    for pace in (150, 400, 900, 1800):
+        control("open", url=f"{HOME}/note?{pace}"); loaded(f"/note?{pace}"); clear_way(); time.sleep(1); turns = control("status")["turns"]
+        shell(f"input swipe 500 1700 500 900 {pace}"); time.sleep(2.5)
+        moved.append((pace, round(int(tab()["title"].split(" at ")[1]) * DENSITY), control("status")["turns"] - turns))
+    check("The page follows the whole finger while the bars leave", all(m >= 700 for _, m, _ in moved), moved)
+    check("The bars leave once, without flicker", all(t == 1 for _, _, t in moved), moved)
     control("sample"); [control("open", url=f"{HOME}/again?{i}", select=False) for i in range(9)]; tap("All Tabs, "); seen("Select"); shell("input swipe 500 1600 500 700 200"); time.sleep(1); check("The bar steps aside in a long list", not find("New Tab", exact=True)); shot("TabsLong")
     shell("input swipe 500 900 500 1300 200"); time.sleep(1); check("And comes back there too", find("New Tab", exact=True)); back()
 
@@ -383,7 +400,7 @@ def widgets():
 
 
 def restart():
-    shell(f"am force-stop {PACKAGE}"); shell(f"am start -W -n {PACKAGE}/com.goreecloud.browser.MainActivity"); time.sleep(2)
+    shell(f"am force-stop {PACKAGE}"); shell(f"am start -W -n {PACKAGE}/com.goreecloud.browser.MainActivity"); time.sleep(2); clear_way()
 
 
 def kills():
@@ -393,6 +410,7 @@ def kills():
         for _ in range(len(control("status")["tabs"])): control("close", index=0)
         control("open", url=f"{HOME}/note"); loaded("/note")
         word = f"word{i}"
+        clear_way()
         shell("input tap 500 400"); time.sleep(.5); shell(f"input text {word}"); shell("input keyevent 111"); shell("input swipe 500 1700 500 900 200")
         # The emulator sometimes swaps letters while typing fast. What the page really holds is what must come back.
         # The page also glides on for a moment, so wait until it stands still.

@@ -78,7 +78,7 @@ class ProofControls : ContentProvider() {
             .put("uptime", SystemClock.elapsedRealtime() - browser.created).put("selected", browser.selected)
             .put("setup", browser.settings.ready).put("tip", browser.settings.tip).put("visits", browser.visits.size).put("moments", browser.moments.size)
             .put("places", JSONArray(browser.places.map { JSONObject().put("title", it.title).put("url", it.url) })).put("glass", browser.settings.glass)
-            .put("text", browser.settings.textPercent).put("days", browser.settings.rewindDays).put("bars", browser.barShown)
+            .put("text", browser.settings.textPercent).put("days", browser.settings.rewindDays).put("bars", browser.barShown).put("turns", browser.barTurns)
             .put("bookmarks", browser.bookmarks.size).put("downloads", JSONArray(browser.downloads.list.map { JSONObject().put("name", it.name).put("state", it.state.name).put("done", it.done).put("total", it.total) }))
             .put("tabs", JSONArray(browser.tabs.map {
                 JSONObject().put("space", it.space).put("url", it.url).put("title", it.title).put("live", it.session != null)

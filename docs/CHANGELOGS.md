@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**2026-12-27: Android 0.1.0-dev.3**
+
+- A page now follows your whole finger while the bars step aside. Before, the first swipe on a page could stop short or jump back to the top.
+- The tests notice when the emulator's own System UI has frozen, say so, and start it again.
+
 **2026-12-26: Android 0.1.0-dev.2**
 
 - The address stays at the top, on Home, New Tab and websites. A bar at the bottom holds Back, Forward, New Tab, All Tabs and Menu. Both step aside while you read, and come back with a small move up.

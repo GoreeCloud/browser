@@ -1,6 +1,8 @@
 package com.goreecloud.browser.ui
 
+import android.content.Context
 import android.os.Build
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -184,6 +186,22 @@ private fun Main(way: Way) {
     }
 }
 
+/**
+ * The engine's view, which moves up when the bars step aside. A finger that is already on the page must not notice:
+ * for the rest of that touch the engine hears where the finger is on the screen, not where it is on the moving view.
+ * Otherwise the page would lose as much of the movement as the view has moved, and could jump back at its top.
+ */
+private class PageView(context: Context) : GeckoView(context) {
+    private var start = 0f
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) start = translationY
+        val moved = translationY - start
+        if (moved == 0f) return super.onTouchEvent(event)
+        val steady = MotionEvent.obtain(event).apply { offsetLocation(0f, moved) }
+        return super.onTouchEvent(steady).also { steady.recycle() }
+    }
+}
+
 /** The page on screen, or Browser's own page when there is none, with the two bars floating over it. */
 @Composable
 private fun PageArea(way: Way, tab: Tab?) {
@@ -214,7 +232,7 @@ private fun PageArea(way: Way, tab: Tab?) {
                 // Compose keeps the layout signal from the engine that tells it where the page sits on screen. Without
                 // that, a screen reader looks for everything on the page a little too high.
                 fun placed(view: GeckoView?) { view?.gatherTransparentRegion(null) }
-                AndroidView({ context -> GeckoView(context).also { it.coverUntilFirstPaint(android.graphics.Color.WHITE); way.view = it } }, Modifier.fillMaxSize().onGloballyPositioned { placed(way.view) },
+                AndroidView({ context -> PageView(context).also { it.coverUntilFirstPaint(android.graphics.Color.WHITE); way.view = it } }, Modifier.fillMaxSize().onGloballyPositioned { placed(way.view) },
                     onRelease = { it.releaseSession(); if (way.view === it) way.view = null }) { view ->
                     val session = tab.session
                     if (view.session !== session) { view.releaseSession(); session?.let(view::setSession); view.post { placed(view) } }
