@@ -208,6 +208,7 @@ internal fun TabsPage(way: Way) {
     var private by remember { mutableStateOf(b.current?.private == true) }
     val picked = remember { mutableStateListOf<Tab>() }
     var picking by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
     val mine = b.tabs.filter { it.private == private && it.url.isNotEmpty() }
     val awake = mine.filter { !it.asleep }; val asleep = mine.filter { it.asleep }
     LaunchedEffect(Unit) { b.tabs.forEach(b::loadPicture) }
@@ -228,6 +229,8 @@ internal fun TabsPage(way: Way) {
                 Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
                     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         Title(if (picking) "${picked.size} selected" else "All Tabs", Modifier.weight(1f))
+                        // Private tabs have their own button under the list.
+                        if (mine.isNotEmpty() && !picking && !private) Words("Close all") { closing = true }
                         if (mine.isNotEmpty()) Words(if (picking) "Cancel" else "Select") { picking = !picking; picked.clear() }
                     }
                     Row(Modifier.padding(24.dp, 12.dp, 24.dp, 8.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.field).padding(4.dp)) {
@@ -261,6 +264,14 @@ internal fun TabsPage(way: Way) {
                 Wide("Bookmark", Modifier.weight(1f), c.pick, c.fg, enabled = picked.isNotEmpty() && !private) { picked.forEach { b.bookmark(it.url, it.name) }; picking = false; picked.clear() }
                 Wide(if (picked.size == 1) "Close 1 tab" else "Close ${picked.size} tabs", Modifier.weight(1.4f), enabled = picked.isNotEmpty()) { b.close(picked.toList()); picking = false; picked.clear() }
             } else if (gone < 1f) NavBar(way, b.current, Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = gone * (size.height + 40.dp.toPx()) }.navPlace(), glass = true, on = "All Tabs", private = private)
+            if (closing) Rise({ closing = false }) {
+                Title(if (mine.size == 1) "Close your open tab?" else "Close all ${mine.size} open tabs?", size = 22.sp)
+                Say("Rewind can bring each one back. Private tabs stay open.", Modifier.padding(top = 6.dp, bottom = 16.dp), 16.sp, c.soft)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Wide("Keep", Modifier.weight(1f), c.pick, c.fg) { closing = false }
+                    Wide(if (mine.size == 1) "Close 1 tab" else "Close ${mine.size} tabs", Modifier.weight(1f)) { closing = false; b.close(mine); if (b.tabs.isEmpty()) way.page() }
+                }
+            }
         }
     }
 }

@@ -21,15 +21,14 @@ class CoreTest {
             assertFalse(bad, Pages.allowed(bad))
     }
 
-    @Test fun `Startpage comes first, and your own search server wins once it is a Candidate`() {
+    @Test fun `Your own GoreeCloud Search is the default, and Startpage searches when there is no server`() {
         assertEquals("startpage", Engines.current(null, "").id)
         assertEquals("brave", Engines.outside[1].id)
-        assertEquals("startpage", Engines.current(null, "https://search.example", candidate = false).id)
-        assertEquals("https://search.example/search?q=a+b", Engines.current(null, "search.example/x", candidate = true).url("a b"))
-        assertEquals("startpage", Engines.current(null, "", candidate = true).id)
-        assertEquals("startpage", Engines.current(Engines.OWN, "", candidate = true).id)
+        assertEquals("https://search.example/search?q=a+b", Engines.current(null, "search.example/x").url("a b"))
+        assertEquals("startpage", Engines.current(null, "http://search.example").id)
+        assertEquals("startpage", Engines.current(Engines.OWN, "").id)
         assertEquals(Engines.OWN, Engines.current(Engines.OWN, "https://search.example").id)
-        assertEquals("brave", Engines.current("brave", "https://search.example", candidate = true).id)
+        assertEquals("brave", Engines.current("brave", "https://search.example").id)
         assertNull(Engines.own("http://search.example")); assertNotNull(Engines.own("http://192.168.1.5:9000"))
         assertEquals("https://www.startpage.com/sp/search?query=a%26b", Engines.outside[0].url("a&b"))
         assertEquals(listOf("x", "y"), Engines.readSuggestions("""["q",["x","y"]]"""))

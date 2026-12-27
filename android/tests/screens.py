@@ -203,7 +203,7 @@ def setup():
     shot("Setup1"); inspect("Setup 1")
     tap("Set up", exact=True); seen("Make it yours"); shot("Setup2"); inspect("Setup 2")
     check("Startpage is the starting search engine", find("Startpage"))
-    tap("Search with Startpage"); seen("Brave Search"); check("The engines can be compared", find("Brave Search") and find("Your own GoreeCloud Search")); shot("Engines"); tap("Brave Search")
+    tap("Search with Startpage"); seen("Brave Search"); check("The engines can be compared", find("Brave Search") and find("GoreeCloud Search") and find("Until then, Startpage searches")); shot("Engines"); tap("Brave Search")
     check("Another engine can be picked", seen("Search with Brave Search", 5))
     tap("Search with Brave"); tap("Startpage", exact=True)
     tap("Next", exact=True); check("The last step says what is kept", seen("It all stays on this phone")); shot("Setup3"); inspect("Setup 3")
@@ -345,6 +345,24 @@ def places():
     tap("Bring back"); check("What was just closed comes back", until(lambda: "slowlight.example/low" in tab().get("url", ""), 10), tab())
 
 
+def close_all():
+    """One button closes every open tab, after a question, and leaves private tabs alone."""
+    control("sample"); control("open", url=f"{HOME}/again", private=True); mine = lambda: [t for t in control("status")["tabs"] if t["url"] and not t["private"]]; secret = lambda: [t for t in control("status")["tabs"] if t["url"] and t["private"]]
+    before, hidden = len(mine()), len(secret()); tap("All Tabs, "); tap("Open, "); tap("Close all", exact=True)
+    check("Close all asks first", seen(f"Close all {before} open tabs?")); shot("CloseAll"); inspect("Close all"); tap("Keep", exact=True); check("Keep closes nothing", len(mine()) == before, len(mine()))
+    tap("Close all", exact=True); tap(f"Close {before} tabs", exact=True); check("Close all closes every open tab", until(lambda: not mine(), 10), len(mine())); check("Private tabs stay open", hidden and len(secret()) == hidden, (hidden, len(secret()))); shot("ClosedAll")
+    tap("Private, "); tap("Close all private tabs"); control("open", url=f"{HOME}/story"); loaded("/story")
+    tap("Menu", exact=True); tap("Bring back a tab"); check("Rewind still has what was closed", seen("You closed")); back()
+
+
+def server():
+    """GoreeCloud Search is the default for whoever has a server. Without one, Startpage searches by itself."""
+    tap("Menu", exact=True); tap("Settings", exact=True); reach("Live suggestions"); check("Without a server, Startpage searches", find("Sends each letter to Startpage") or find("letter to Startpage")); shot("Search-none")
+    tap("Search with GoreeCloud", exact=True); tap("Until then, Startpage searches"); tap("Address", exact=True); shell("input text https://search.example"); time.sleep(.6); keyboard_away(); shot("Search-server"); tap("Use it", exact=True)
+    check("With a server, GoreeCloud Search searches", seen("GoreeCloud Search doesn’t offer them")); shot("Search-own")
+    tap("Search with GoreeCloud", exact=True); tap("Change your search server"); tap("Remove", exact=True); check("Without it again, Startpage takes over", seen("letter to Startpage")); back()
+
+
 def bars():
     """Where a website starts and ends while the bars are there, and while they are not."""
     control("open", url=f"{HOME}/pinned"); loaded("/pinned"); time.sleep(1.5)
@@ -365,6 +383,7 @@ def bars():
         moved.append((pace, round(int(tab()["title"].split(" at ")[1]) * DENSITY), control("status")["turns"] - turns))
     check("The page follows the whole finger while the bars leave", all(m >= 700 for _, m, _ in moved), moved)
     check("The bars leave once, without flicker", all(t == 1 for _, _, t in moved), moved)
+    control("open", url=f"{HOME}/pinned?last"); loaded("/pinned?last"); time.sleep(1)
     control("sample"); [control("open", url=f"{HOME}/again?{i}", select=False) for i in range(9)]; tap("All Tabs, "); seen("Select"); shell("input swipe 500 1600 500 700 200"); time.sleep(1); check("The bar steps aside in a long list", not find("New Tab", exact=True)); shot("TabsLong")
     shell("input swipe 500 900 500 1300 200"); time.sleep(1); check("And comes back there too", find("New Tab", exact=True)); back()
 
@@ -457,8 +476,8 @@ def main():
     if args.apk: print(adb("install", "-r", "--user", "0", args.apk, timeout=600).strip())
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     restart()
-    steps = [setup, browse, rewind, questions, downloads, private, trackers, broken, widgets, bars, places, settings, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
-    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "broken", "widgets", "bars", "places", "settings", "moves", "light", "dark", "big"]
+    steps = [setup, browse, rewind, questions, downloads, private, trackers, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
+    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
     if args.kills: steps, names = steps + [kills], names + ["kills"]
     for name, step in zip(names, steps):
         if args.only and name not in args.only.split(","): continue

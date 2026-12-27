@@ -236,13 +236,17 @@ internal fun Choices(way: Way, which: String, onAway: () -> Unit) {
         "engine" -> {
             var own by remember { mutableStateOf(false) }
             if (!own) {
-                val list = (listOfNotNull(Engines.own(s.searchServer)) + Engines.outside).map { it.id to it.name } + ("add" to if (s.searchServer.isEmpty()) "Your own GoreeCloud Search" else "Change your search server")
+                val mine = Engines.own(s.searchServer)
+                val list = listOf((if (mine == null) "add" else Engines.OWN) to "GoreeCloud Search") + Engines.outside.map { it.id to it.name } + (if (mine == null) emptyList() else listOf("add" to "Change your search server"))
                 Rise(onAway) {
                     Title("Search with", size = 22.sp); Spacer(Modifier.height(8.dp))
                     list.forEach { (id, name) ->
                         val on = id == b.engine.id
                         Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(20.dp)).background(if (on) look.pick else Color.Transparent).clickable(role = Role.RadioButton) { if (id == "add") own = true else { s.engine = id; onAway() } }.semantics { selected = on }.padding(horizontal = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                            Say(name, Modifier.weight(1f), 16.sp, weight = if (on) FontWeight.Bold else FontWeight.Medium)
+                            Column(Modifier.weight(1f)) {
+                                Say(name, size = 16.sp, weight = if (on) FontWeight.Bold else FontWeight.Medium)
+                                if (id == "add" && mine == null) Say("Add your server. Until then, Startpage searches.", size = 14.sp, color = look.soft)
+                            }
                             if (on) Glyph("check", look.link) else if (id == "add") Glyph("next", look.soft, 20.dp)
                         }
                     }

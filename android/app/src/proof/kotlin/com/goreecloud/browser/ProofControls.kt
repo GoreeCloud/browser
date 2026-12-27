@@ -56,7 +56,7 @@ class ProofControls : ContentProvider() {
         when (method) {
             "status" -> Unit
             "open" -> {
-                browser.open(input.getString("url"), input.optString("space", Options.HOME), input.optBoolean("select", true))
+                browser.open(input.getString("url"), input.optString("space", Options.HOME), input.optBoolean("select", true), input.optBoolean("private"))
                 browser.tabs.filter { it.url.isEmpty() }.let(browser::close)
             }
             "select" -> browser.select(input.getInt("index"))

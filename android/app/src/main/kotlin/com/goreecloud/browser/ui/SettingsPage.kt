@@ -237,12 +237,11 @@ internal fun SettingsPage(way: Way) {
             Setting("startpage brave duckduckgo mojeek goreecloud own server default") {
                 val now = b.engine.id
                 Row(Modifier.padding(top = 4.dp, bottom = 8.dp).selectableGroup()) {
-                    listOf("startpage" to "Startpage", "brave" to "Brave", "duckduckgo" to "DuckDuckGo").forEach { (id, name) -> EngineButton(name.take(1), name, now == id) { s.engine = id } }
-                    when (now) {
-                        "mojeek" -> EngineButton("M", "Mojeek", true) { sheet = "engine" }
-                        Engines.OWN -> EngineButton("G", "My server", true) { sheet = "engine" }
-                        else -> EngineButton("", "Your own", false) { sheet = "engine" }
-                    }
+                    // GoreeCloud Search is first. Without a server it asks for one, and Startpage searches until then.
+                    val mine = Engines.own(s.searchServer) != null
+                    EngineButton(if (mine) "G" else "", "GoreeCloud", now == Engines.OWN) { if (mine && now != Engines.OWN) s.engine = Engines.OWN else sheet = "engine" }
+                    listOf("startpage" to "Startpage", "brave" to "Brave").forEach { (id, name) -> EngineButton(name.take(1), name, now == id) { s.engine = id } }
+                    if (now == "mojeek") EngineButton("M", "Mojeek", true) { sheet = "engine" } else EngineButton("D", "DuckDuckGo", now == "duckduckgo") { s.engine = "duckduckgo" }
                 }
             },
             Setting("live suggestions typing letters send") {
