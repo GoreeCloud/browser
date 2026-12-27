@@ -1,5 +1,6 @@
 package com.goreecloud.browser.ui
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -47,15 +48,20 @@ internal fun BoxScope.ButtonStrip(color: Color) {
 @Composable
 internal fun Modifier.navPlace(): Modifier = navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 10.dp).widthIn(max = 560.dp)
 
-/** True while a screen reader is on. The bars then stay where they are. */
+/**
+ * True while something reads the screen aloud or in braille. The bars then stay where they are: people find their way
+ * by them, and the engine lists the last lines of a page only while the bars are there.
+ */
 @Composable
 internal fun screenReader(): Boolean {
     val manager = LocalContext.current.getSystemService(AccessibilityManager::class.java) ?: return false
-    var on by remember { mutableStateOf(manager.isTouchExplorationEnabled) }
+    fun reads() = manager.isTouchExplorationEnabled || manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_SPOKEN or AccessibilityServiceInfo.FEEDBACK_BRAILLE).isNotEmpty()
+    var on by remember { mutableStateOf(reads()) }
     DisposableEffect(manager) {
-        val listener = AccessibilityManager.TouchExplorationStateChangeListener { on = it }
-        manager.addTouchExplorationStateChangeListener(listener)
-        onDispose { manager.removeTouchExplorationStateChangeListener(listener) }
+        val touch = AccessibilityManager.TouchExplorationStateChangeListener { on = reads() }
+        val any = AccessibilityManager.AccessibilityStateChangeListener { on = reads() }
+        manager.addTouchExplorationStateChangeListener(touch); manager.addAccessibilityStateChangeListener(any)
+        onDispose { manager.removeTouchExplorationStateChangeListener(touch); manager.removeAccessibilityStateChangeListener(any) }
     }
     return on
 }

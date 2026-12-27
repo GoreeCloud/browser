@@ -23,7 +23,7 @@ ASK = """<!doctype html><meta name=viewport content='width=device-width'><title>
 NOTE = """<!doctype html><meta name=viewport content='width=device-width'><title>empty</title><body style='margin:0'><textarea id=t style='width:100%;height:200px;font:20px serif'></textarea>
 <div style='height:4000px'></div><script>setInterval(()=>document.title=(t.value||'empty')+' at '+Math.round(scrollY),200)</script>"""
 PINNED = """<!doctype html><meta name=viewport content='width=device-width'><title>Pinned</title><body style='margin:0;font:20px sans-serif'><p style='margin:0;background:#fc6'>First line of the page</p>
-<div style='position:fixed;bottom:0;left:0;right:0;background:#c9f;height:40px'>Pinned to the bottom</div>""" + "".join(f"<p>Line {i}</p>" for i in range(1, 80)) + "<p>Last line of the page</p><p style='height:60px'>"
+<div style='position:fixed;bottom:0;left:0;right:0;background:#c9f;height:40px'>Pinned to the bottom</div>""" + "".join(f"<p>Line {i}</p>" for i in range(1, 80)) + "<p style='background:#3fd'>Last line of the page</p><p style='height:60px'>"
 SIZE, slow = 6_000_000, {"wait": .05, "page": 0}
 
 
@@ -140,6 +140,15 @@ def seen(label, seconds=15): return until(lambda: find(label), seconds)
 def shot(name):
     time.sleep(.6)
     pathlib.Path(args.shots, name + ".png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+
+
+def rows(color):
+    """The first and last row of the screen that show this color near the right edge, read from the real pixels."""
+    raw = adb("exec-out", "screencap", binary=True)
+    wide, tall = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
+    start = len(raw) - wide * tall * 4
+    hit = [y for y in range(tall) if all(abs(a - b) < 12 for a, b in zip(raw[start + (y * wide + wide - 60) * 4:][:3], color))]
+    return (hit[0], hit[-1]) if hit else None
 
 
 def inspect(name, root=None):
@@ -333,9 +342,9 @@ def bars():
     def edge(word): n = find(word); return n and n.box
     top, nav, first, pinned = edge("Change address"), edge("All Tabs"), edge("First line of the page"), edge("Pinned to the bottom")
     check("The page starts under the top bar", first and first[1] >= top[3], (top, first)); check("What a website pins to the bottom stays above the lower bar", pinned and pinned[3] <= nav[1] + 4, (nav, pinned)); shot("Pinned")
-    shell("input swipe 500 1500 500 900 300"); time.sleep(1.5); check("The bars are gone", not find("All Tabs")); print("INFO", screen().words()[:300]); pinned = edge("Pinned to the bottom"); check("Pinned things move down with the bar", pinned and pinned[3] > nav[3], (nav, pinned)); shot("PinnedAway")
+    shell("input swipe 500 1500 500 900 300"); time.sleep(1.5); check("The bars are gone", not find("All Tabs")); now = rows((204, 153, 255)); check("Pinned things move down with the bar", now and now[1] > nav[3] and now[1] >= EDGE - 6, (nav, now)); shot("PinnedAway")
     for _ in range(9): shell("input swipe 500 1900 500 300 90")
-    time.sleep(2); calm = [bool(find("All Tabs")) for _ in range(4)]; check("The bars stay calm at the end of a page", len(set(calm)) == 1, calm); shot("PinnedEnd"); print("INFO", screen().words()[:400]); check("The last line can be read", find("Last line of the page"))
+    time.sleep(2); calm = [bool(find("All Tabs")) for _ in range(4)]; check("The bars stay calm at the end of a page", len(set(calm)) == 1, calm); shot("PinnedEnd"); last, foot = rows((51, 255, 221)), rows((204, 153, 255)); check("The last line can be read", last and foot and last[1] < foot[0], (last, foot))
     if not calm[0]: shell("input swipe 500 900 500 1200 200"); time.sleep(1)
     check("The Home button is beside the address", (home := edge("Home")) and home[2] <= edge("Change address")[0], (home, edge("Change address")))
     check("A small move up brings both back", find("All Tabs") and find("Change address"))
