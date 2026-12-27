@@ -87,6 +87,8 @@ class Browser private constructor(val context: Context) {
     var host: Host? = null
     /** Raised while a page scrolls, so the bar can step aside. */
     var barShown by mutableStateOf(true)
+    /** How far the engine heard the last finger go, in pixels. For tests: it must be as far as the finger really went. */
+    var heard = 0
     /** How often the bars left or came back while someone scrolled. For tests: it must not go up and down in one swipe. */
     var barTurns = 0
         private set
@@ -648,7 +650,10 @@ class Browser private constructor(val context: Context) {
     /** Turns off what the engine would fetch for itself and Browser has no use for. Tracker lists still come from Mozilla. */
     @OptIn(ExperimentalGeckoViewApi::class)
     private fun quiet() {
-        val off = listOf("network.connectivity-service.enabled", "network.captive-portal-service.enabled", "browser.region.update.enabled", "dom.push.connection.enabled")
+        val off = listOf("network.connectivity-service.enabled", "network.captive-portal-service.enabled", "browser.region.update.enabled", "dom.push.connection.enabled",
+            // Google's service on the phone refuses passkeys to browsers that are not on its list, and the engine then never
+            // answers the website. Until Browser has passkeys of its own, websites hear at once that there are none.
+            "security.webauth.webauthn")
         GeckoPreferenceController.setGeckoPrefs(off.map { SetGeckoPreference.setBoolPref(it, false, PREF_BRANCH_USER) } +
             // The engine normally reports typed text and position every ten seconds. A sudden stop would lose all of that.
             SetGeckoPreference.setIntPref("browser.sessionstore.interval", 1000, PREF_BRANCH_USER))

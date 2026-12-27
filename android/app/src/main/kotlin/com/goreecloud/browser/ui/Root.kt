@@ -191,11 +191,13 @@ private fun Main(way: Way) {
  * for the rest of that touch the engine hears where the finger is on the screen, not where it is on the moving view.
  * Otherwise the page would lose as much of the movement as the view has moved, and could jump back at its top.
  */
-private class PageView(context: Context) : GeckoView(context) {
+private class PageView(context: Context, private val browser: Browser) : GeckoView(context) {
     private var start = 0f
+    private var first = 0f
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) start = translationY
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) { start = translationY; first = event.y }
         val moved = translationY - start
+        if (event.actionMasked == MotionEvent.ACTION_UP) browser.heard = (first - event.y - moved).roundToInt()
         if (moved == 0f) return super.onTouchEvent(event)
         val steady = MotionEvent.obtain(event).apply { offsetLocation(0f, moved) }
         return super.onTouchEvent(steady).also { steady.recycle() }
@@ -232,7 +234,7 @@ private fun PageArea(way: Way, tab: Tab?) {
                 // Compose keeps the layout signal from the engine that tells it where the page sits on screen. Without
                 // that, a screen reader looks for everything on the page a little too high.
                 fun placed(view: GeckoView?) { view?.gatherTransparentRegion(null) }
-                AndroidView({ context -> PageView(context).also { it.coverUntilFirstPaint(android.graphics.Color.WHITE); way.view = it } }, Modifier.fillMaxSize().onGloballyPositioned { placed(way.view) },
+                AndroidView({ context -> PageView(context, b).also { it.coverUntilFirstPaint(android.graphics.Color.WHITE); way.view = it } }, Modifier.fillMaxSize().onGloballyPositioned { placed(way.view) },
                     onRelease = { it.releaseSession(); if (way.view === it) way.view = null }) { view ->
                     val session = tab.session
                     if (view.session !== session) { view.releaseSession(); session?.let(view::setSession); view.post { placed(view) } }

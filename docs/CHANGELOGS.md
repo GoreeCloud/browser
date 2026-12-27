@@ -7,6 +7,7 @@
 - A page now follows your whole finger while the bars step aside. Before, the first swipe on a page could stop short or jump back to the top.
 - **Close all** on All Tabs closes every open tab after one question. Rewind can bring each one back.
 - GoreeCloud Search is the default as soon as you enter your server. Without one, Startpage searches by itself.
+- “Continue with a passkey” no longer leaves a website waiting forever. Browser can't use passkeys yet, and now says so at once, so the website offers another way to sign in.
 - The tests notice when the emulator's own System UI has frozen, say so, and start it again.
 
 **2026-12-26: Android 0.1.0-dev.2**
