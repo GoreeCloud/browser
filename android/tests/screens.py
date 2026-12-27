@@ -402,6 +402,11 @@ def kills():
         before = until(still, 6)
         if not before:  # the emulator dropped the swipe, so the page never moved
             shell("input swipe 500 1700 500 900 200"); before = until(still, 12)
+        if not before:  # nothing arrives at all: something of the emulator itself is in the way. Look, clear it and type again
+            print("INFO nothing arrives:", tab().get("title"), screen().words()[:200]); shot(f"blocked-{i}")
+            shell("input swipe 500 900 500 1700 200"); shell("input tap 500 400"); time.sleep(.5); shell(f"input text {word}"); shell("input keyevent 111"); shell("input swipe 500 1700 500 900 200")
+            before = until(still, 12)
+            if not before: raise RuntimeError("Taps do not reach the page, so nothing was tested")
         time.sleep(args.wait)
         shell(f"kill -9 $(pidof {PACKAGE})"); restart()
         after = until(lambda: (t := tab()) and "/note" in t.get("url", "") and before and t["title"].split(" at ")[0] == before.split(" at ")[0] and not t["title"].endswith(" 0") and t["title"], 12)
