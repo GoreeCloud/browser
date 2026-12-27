@@ -230,7 +230,7 @@ internal fun TabsPage(way: Way) {
                     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         Title(if (picking) "${picked.size} selected" else "All Tabs", Modifier.weight(1f))
                         // Private tabs have their own button under the list.
-                        if (mine.isNotEmpty() && !picking && !private) Words("Close all") { closing = true }
+                        if (mine.isNotEmpty() && !picking && !private) { Words("Close all") { closing = true }; Spacer(Modifier.size(12.dp)) }
                         if (mine.isNotEmpty()) Words(if (picking) "Cancel" else "Select") { picking = !picking; picked.clear() }
                     }
                     Row(Modifier.padding(24.dp, 12.dp, 24.dp, 8.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.field).padding(4.dp)) {

@@ -347,10 +347,10 @@ def places():
 
 def close_all():
     """One button closes every open tab, after a question, and leaves private tabs alone."""
-    control("sample"); control("open", url=f"{HOME}/again", private=True); mine = lambda: [t for t in control("status")["tabs"] if t["url"] and not t["private"]]; secret = lambda: [t for t in control("status")["tabs"] if t["url"] and t["private"]]
+    control("sample"); control("open", url=f"{HOME}/again", private=True, select=False); mine = lambda: [t for t in control("status")["tabs"] if t["url"] and not t["private"]]; secret = lambda: [t for t in control("status")["tabs"] if t["url"] and t["private"]]
     before, hidden = len(mine()), len(secret()); tap("All Tabs, "); tap("Open, "); tap("Close all", exact=True)
     check("Close all asks first", seen(f"Close all {before} open tabs?")); shot("CloseAll"); inspect("Close all"); tap("Keep", exact=True); check("Keep closes nothing", len(mine()) == before, len(mine()))
-    tap("Close all", exact=True); tap(f"Close {before} tabs", exact=True); check("Close all closes every open tab", until(lambda: not mine(), 10), len(mine())); check("Private tabs stay open", hidden and len(secret()) == hidden, (hidden, len(secret()))); shot("ClosedAll")
+    tap("Close all", exact=True); tap(f"Close {before} tabs", exact=True); check("Close all closes every open tab", until(lambda: not mine(), 10), len(mine())); check("Private tabs stay open", hidden and len(secret()) == hidden, (hidden, len(secret())))
     tap("Private, "); tap("Close all private tabs"); control("open", url=f"{HOME}/story"); loaded("/story")
     tap("Menu", exact=True); tap("Bring back a tab"); check("Rewind still has what was closed", seen("You closed")); back()
 
@@ -358,7 +358,7 @@ def close_all():
 def server():
     """GoreeCloud Search is the default for whoever has a server. Without one, Startpage searches by itself."""
     tap("Menu", exact=True); tap("Settings", exact=True); reach("Live suggestions"); check("Without a server, Startpage searches", find("Sends each letter to Startpage") or find("letter to Startpage")); shot("Search-none")
-    tap("Search with GoreeCloud", exact=True); tap("Until then, Startpage searches"); tap("Address", exact=True); shell("input text https://search.example"); time.sleep(.6); keyboard_away(); shot("Search-server"); tap("Use it", exact=True)
+    tap("Search with GoreeCloud", exact=True); tap("Until then, Startpage searches"); tap("https://"); shell("input text https://search.example"); time.sleep(.6); keyboard_away(); shot("Search-server"); tap("Use it", exact=True)
     check("With a server, GoreeCloud Search searches", seen("GoreeCloud Search doesn’t offer them")); shot("Search-own")
     tap("Search with GoreeCloud", exact=True); tap("Change your search server"); tap("Remove", exact=True); check("Without it again, Startpage takes over", seen("letter to Startpage")); back()
 
