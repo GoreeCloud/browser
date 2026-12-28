@@ -95,13 +95,15 @@ app.onMessage.addListener(m => {
       const parts = {}; for (const p of all.parts) for (const a of p.at) parts[a] = p.file;
       shield.parts = parts; shield.makers = new Set(all.makers);
     }
-    for (const w of wanted) await load(w);
+    // A list that is off takes no memory. It is read again when it is needed.
+    for (const w of wanted) if (!w.on || !m.on) shelf.delete(w.id);
+    await Promise.all(wanted.filter(w => w.on && m.on).map(load));
     use(); tell({ type: "ready" });
     // A list that someone removed leaves nothing behind.
     for (const id of [...shelf.keys()]) if (!wanted.some(w => w.id === id)) { shelf.delete(id); await browser.storage.local.remove("list:" + id); }
   });
   if (m.type === "refresh") queue(async () => {
-    for (const w of wanted) if (w.on && (m.now === true || m.now === w.id || due(w))) await refresh(w);
+    for (const w of wanted) if (w.on && shield.on && (m.now === true || m.now === w.id || due(w))) await refresh(w);
     use();
   });
 });

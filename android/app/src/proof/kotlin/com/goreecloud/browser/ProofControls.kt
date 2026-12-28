@@ -84,7 +84,7 @@ class ProofControls : ContentProvider() {
         return JSONObject()
             .put("version", BuildConfig.VERSION_NAME).put("revision", BuildConfig.REVISION).put("engine", BuildConfig.ENGINE)
             .put("options", browser.options.toString()).put("ready", browser.ready).put("guards", browser.guards)
-            .put("uptime", SystemClock.elapsedRealtime() - browser.created).put("selected", browser.selected)
+            .put("uptime", SystemClock.elapsedRealtime() - browser.created).put("opened", browser.opened).put("selected", browser.selected)
             .put("setup", browser.settings.ready).put("tip", browser.settings.tip).put("visits", browser.visits.size).put("moments", browser.moments.size)
             .put("places", JSONArray(browser.places.map { JSONObject().put("title", it.title).put("url", it.url) })).put("glass", browser.settings.glass)
             .put("text", browser.settings.textPercent).put("days", browser.settings.rewindDays).put("bars", browser.barShown).put("turns", browser.barTurns).put("heard", browser.heard)

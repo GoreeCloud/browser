@@ -99,6 +99,9 @@ class Browser private constructor(val context: Context) {
     val created = SystemClock.elapsedRealtime()
     var ready = false
         private set
+    /** How long the first page had to wait for the engine's parts, in milliseconds. */
+    var opened = -1L
+        private set
 
     private val main = Handler(Looper.getMainLooper())
     private val waiting = mutableListOf<() -> Unit>()
@@ -654,7 +657,7 @@ class Browser private constructor(val context: Context) {
     }
 
     /** Pages open from here on, once protection is in place too. */
-    private fun begin() { if (!shielded) { held = true; return }; ready = true; waiting.toList().also { waiting.clear() }.forEach { it() } }
+    private fun begin() { if (!shielded) { held = true; return }; if (!ready) { opened = SystemClock.elapsedRealtime() - created; android.util.Log.i("Browser", "The first page waited $opened ms") }; ready = true; waiting.toList().also { waiting.clear() }.forEach { it() } }
 
     /** Turns off what the engine would fetch for itself and Browser has no use for. Tracker lists still come from Mozilla. */
     @OptIn(ExperimentalGeckoViewApi::class)

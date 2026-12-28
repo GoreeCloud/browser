@@ -96,7 +96,7 @@ internal fun BlockedSheet(way: Way) {
     val tab = way.browser.current ?: return
     Rise({ way.blocked = false }) {
         Title("Blocked on this page", size = 22.sp)
-        Say("${if (tab.blocked.size == 1) "One ad or tracker" else "${tab.blocked.size} ads and trackers"} tried to load on ${Pages.site(tab.url)}. None of them did.", Modifier.padding(top = 6.dp, bottom = 10.dp), 16.sp, look.soft)
+        Say("${if (tab.blocked.size == 1) "One ad or tracker" else "${tab.blocked.size} ads and trackers"} tried to load on ${Pages.site(tab.url)}. ${if (tab.blocked.size == 1) "It was stopped." else "All of them were stopped."}", Modifier.padding(top = 6.dp, bottom = 10.dp), 16.sp, look.soft)
         tab.blocked.take(60).forEach { Say(it, Modifier.fillMaxWidth().padding(vertical = 9.dp), 16.sp, weight = FontWeight.Medium); Line() }
         // A private tab's site is never written down, so there it lasts until Browser closes.
         Words("Something not working? Turn protection off here", Modifier.padding(top = 6.dp)) { way.blocked = false; way.browser.protection.free(tab.url, keep = !tab.private) }

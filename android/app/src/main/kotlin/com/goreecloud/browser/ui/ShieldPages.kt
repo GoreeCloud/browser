@@ -63,7 +63,7 @@ private fun times(n: Int, one: String, more: String = "${one}s") = "${number(n)}
 @Composable
 internal fun Scenic(
     title: String, onBack: () -> Unit, sub: String = "", high: Dp = 132.dp, trail: String = "M-10 480C100 462 220 488 400 466", pines: List<Pine> = listOf(Pine(334f, 428f, .9f), Pine(358f, 436f, 1.1f)),
-    top: Dp = 0.dp, art: DrawScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
+    top: Dp = 0.dp, clear: Dp = high - 58.dp, art: DrawScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = look; val scroll = rememberScrollState()
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -76,7 +76,7 @@ internal fun Scenic(
                 val w = size.width; val h = size.height
                 drawPath(Path().apply { moveTo(0f, h); lineTo(0f, h * .45f); cubicTo(w * .28f, -h * .25f, w * .59f, h * .8f, w, h * .25f); lineTo(w, h); close() }, c.bg)
             }
-            Row(Modifier.padding(start = 12.dp, end = 24.dp, top = status + 6.dp, bottom = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = 12.dp, end = 24.dp, top = status + 6.dp, bottom = clear), verticalAlignment = Alignment.CenterVertically) {
                 Tap("back", "Back", color = Color.White, size = 25.dp, onClick = onBack)
                 Column { Title(title, size = 29.sp, color = Color.White); if (sub.isNotEmpty()) Say(sub, color = Color(0xFFD6E6FB)) }
             }
@@ -265,6 +265,11 @@ internal fun LinksPage(way: Way) {
 private val bottle by lazy { listOf(path("M-9-62h18v26L30-4a8 8 0 0 1-7 12h-46a8 8 0 0 1-7-12l21-32z"), path("M-16-14h32L25-3a5 5 0 0 1-4 8h-42a5 5 0 0 1-4-8z"), path("M-10-68h20a4 4 0 0 1 4 4v1a4 4 0 0 1-4 4h-20a4 4 0 0 1-4-4v-1a4 4 0 0 1 4-4z")) }
 private fun DrawScope.bottle(x: Float, y: Float, s: Float, color: Color) = translate(x, y) { withTransform({ scale(s, s, Offset.Zero) }) { drawPath(bottle[0], Color(0xFFF3F8FF), .95f); drawPath(bottle[1], color); drawPath(bottle[2], Sky) } }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FlowRow(modifier: Modifier, spread: Arrangement.Horizontal, itemVerticalAlignment: Alignment.Vertical, content: @Composable FlowRowScope.() -> Unit) =
+    androidx.compose.foundation.layout.FlowRow(modifier, spread, itemVerticalAlignment = itemVerticalAlignment, content = content)
+
 /** What can be tried right now. A new one gets a name here, and a dot in Settings until someone has seen it. */
 internal val Experiments = listOf("local")
 
@@ -272,16 +277,18 @@ internal val Experiments = listOf("local")
 internal fun LabsPage(way: Way) {
     val b = way.browser; val p = b.protection; val s = b.settings; val c = look
     LaunchedEffect(Unit) { s.labsSeen = Experiments.joinToString(",") }
-    Scenic("GoreeCloud Labs", { way.to(Screen.Settings) }, "Try it before it’s finished", 162.dp, "M-10 486C80 470 180 500 400 480", listOf(Pine(30f, 470f, .8f)), 16.dp, { bottle(262f, 454f, .95f, Gold); bottle(326f, 462f, .7f, Sky) }) {
+    Scenic("GoreeCloud Labs", { way.to(Screen.Settings) }, "Try it before it’s finished", 162.dp, "M-10 486C80 470 180 500 400 480", listOf(Pine(30f, 470f, .8f)), 16.dp, if (LocalDensity.current.fontScale > 1.15f) 140.dp else 104.dp, { bottle(278f, 462f, .84f, Gold); bottle(334f, 467f, .62f, Sky) }) {
         Say(if (Experiments.isEmpty()) "New ideas appear here first. Each one stays off until you turn it on." else "They work, but may slow or break a page. Turning one off puts everything back.", Modifier.padding(bottom = 16.dp), 16.sp, height = 1.5.em)
         val on = s.localSince > 0
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.field).padding(16.dp, 14.dp)) {
             Flips("layers", Tone.Blue, "Local copies", "Shared parts of websites come from this phone", on) { s.localSince = if (it) System.currentTimeMillis() else 0L; p.tell() }
-            Row(Modifier.fillMaxWidth().padding(start = 58.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            FlowRow(Modifier.fillMaxWidth().padding(start = 58.dp), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                 val days = p.today() - dayOf(s.localSince)
-                Say(if (!on) "Off" else if (days < 1) "On since today" else "On for ${times(days.toInt(), "day")}", Modifier.weight(1f), 14.sp, c.soft)
-                Words("How it works") { way.local = Screen.Labs; way.to(Screen.Local) }
-                Spacer(Modifier.width(10.dp)); Words("Tell us") { way.idea = true; way.to(Screen.Report) }
+                Say(if (!on) "Off" else if (days < 1) "On since today" else "On for ${times(days.toInt(), "day")}", Modifier.padding(vertical = 6.dp), 14.sp, c.soft)
+                Row {
+                    Words("How it works") { way.local = Screen.Labs; way.to(Screen.Local) }
+                    Spacer(Modifier.width(10.dp)); Words("Tell us") { way.idea = true; way.to(Screen.Report) }
+                }
             }
         }
         if (on) Wide("Turn all of them off", Modifier.padding(top = 14.dp).fillMaxWidth(), c.pick, c.fg) { s.localSince = 0L; p.tell() }

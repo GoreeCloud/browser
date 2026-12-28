@@ -324,16 +324,20 @@ def shield():
     before = s()["stopped"]; go_("shop?3", private=True); check("Private tabs are protected too", title("ad stopped"), tab()["title"]); time.sleep(1); check("But they are not counted", s()["stopped"] == before, (before, s()["stopped"])); control("close", index=control("status")["selected"])
     control("open", url=f"{HOME}/shop?4&utm_source=mail&fbclid=1&id=7"); loaded("/shop?4"); check("A link is cleaned before the page sees it", tab()["url"].endswith("/shop?4&id=7"), tab()["url"]); check("And counted", until(lambda: s()["cleaned"] >= 1, 8), s()["cleaned"])
     # The phone may end the engine's helper at any time.
-    procs = lambda: [l.split() for l in shell("ps -A -o PID,NAME").splitlines() if PACKAGE in l]; print("INFO processes", sorted({p[1] for p in procs()}), flush=True)
-    helper = [p[0] for p in procs() if "extension" in p[1].lower() or "webext" in p[1].lower()]
-    if helper: shell("kill -9 " + " ".join(helper)); check("Protection comes back after the phone ended it", until(lambda: not s()["up"], 6, .2) is not None and until(lambda: s()["up"], 20)); go_("shop?5"); check("And stops ads again", title("ad stopped"), tab()["title"])
-    else: check("The helper process was found", False, procs())
+    # Every page and helper has a process of the same name, so all of them go at once.
+    kids = [l.split()[0] for l in shell("ps -A -o PID,NAME").splitlines() if PACKAGE in l and "GeckoChildProc" in l]; shell("kill -9 " + " ".join(kids))
+    check("The phone ends the helper process", kids and until(lambda: not s()["up"], 8, .2), kids); check("Protection comes back by itself", until(lambda: s()["up"], 25)); go_("shop?5"); check("And stops ads again", title("ad stopped"), tab()["title"])
     control("shield", refresh=True); fresh = until(lambda: all(lists()[i]["checked"] > 0 or lists()[i]["problem"] for i in ("stevenblack", "oisd")), 150, 3)
     check("Steven Black is compared with its maker's", lists()["stevenblack"]["checked"] > 0 and lists()["stevenblack"]["count"] > 50000, lists()["stevenblack"]); print("INFO OISD", lists()["oisd"], flush=True); check("OISD is compared, or its older copy stays", fresh and lists()["oisd"]["count"] > 100000, lists()["oisd"])
-    restart(); check("Lists survive a restart", until(lambda: lists()["stevenblack"]["checked"] > 0 and any(i.startswith("own-") for i in lists()), 15), lists()); go_("shop?6"); check("And still stop ads", title("ad stopped"), tab()["title"]); print("INFO started in", control("status")["uptime"], flush=True)
+    restart(); check("Lists survive a restart", until(lambda: lists()["stevenblack"]["checked"] > 0 and any(i.startswith("own-") for i in lists()), 15), lists()); go_("shop?6"); check("And still stop ads", title("ad stopped"), tab()["title"]); print("INFO start", [l.split("Browser : ")[-1] for l in shell("logcat -d -s Browser:I").splitlines() if " after " in l or "waited" in l][-4:], flush=True)
+    # The very first page after a sudden stop is protected too: it never opens before the lists are there.
+    first = []
+    for i in range(3):
+        shell(f"am force-stop {PACKAGE}"); shell(f"am start -W -n {PACKAGE}/com.goreecloud.browser.MainActivity -a android.intent.action.VIEW -d '{HOME}/shop?first{i}'"); first.append(until(lambda: f"first{i}" in tab().get("url", "") and tab()["title"].startswith("ad ") and tab()["title"], 40))
+    check("Even the first page after a start is protected", first == ["ad stopped"] * 3, first)
     # GoreeCloud Labs: nothing is on by itself.
     tap("Menu", exact=True); tap("Settings", exact=True); reach("Something new to try"); check("Labs shows that there is something new", find("Something new to try")); tap("GoreeCloud Labs", exact=True); seen("Local copies"); check("Every experiment starts off", find("Off", exact=True) and not find("Turn all of them off")); shot("Labs-real"); inspect("GoreeCloud Labs")
-    tap("Local copies"); check("One tap turns it on", seen("Turn all of them off")); shot("LabsOn"); tap("How it works"); check("It explains itself", seen("Many websites load the same parts")); shot("Local-real"); inspect("Local copies"); reach("What is kept"); tap("What is kept", exact=True); check("Every part is listed", seen("bootstrap") or seen("jquery")); shot("Parts"); inspect("What is kept"); back(); back(); back(); back() if not find("Menu", exact=True) else None
+    tap("Local copies"); reach("Turn all of them off"); check("One tap turns it on", find("Turn all of them off")); shot("LabsOn"); shell("input swipe 500 700 500 1500 250"); time.sleep(1); tap("How it works"); check("It explains itself", seen("Many websites load the same parts")); shot("Local-real"); inspect("Local copies"); reach("What is kept"); tap("What is kept", exact=True); check("Every part is listed", seen("angular 1.8.3")); shot("Parts"); inspect("What is kept"); back(); back(); back(); back() if not find("Menu", exact=True) else None
     kept = s()["kept"]; shell("svc wifi disable; svc data disable"); time.sleep(5); go_("lib?1"); check("Shared parts work without any internet", title("plain 3.7.1"), tab()["title"]); check("Also when the page checks their fingerprint", title("checked 3.7.1", 5), tab()["title"]); check("They are counted", until(lambda: s()["kept"] >= kept + 1, 8), (kept, s()["kept"])); shell("svc wifi enable; svc data enable"); time.sleep(8)
     control("shield", local=False, drop=True); check("An own list can be removed", until(lambda: not any(i.startswith("own-") for i in lists()), 8), lists()); go_("shop?7"); check("Then its addresses load again", title("ad loaded"), tab()["title"])
 
@@ -355,14 +359,16 @@ def own_pages(mode):
         tap("Menu", exact=True); tap(item, exact=True); check(f"{item} opens, {mode}", seen(there)); shot(f"{item}-{mode}"); inspect(f"{item}, {mode}")
         if item != "Settings": back()
     for i in range(1, 5): shell("input swipe 500 1900 500 700 600"); time.sleep(1); shot(f"Settings{i}-{mode}"); inspect(f"Settings, part {i + 1}, {mode}")
+
+    for item, there in (("Off unless you connect", "OpenRouter"), ("Other screenshots", "Allow until I leave"), ("Answers, and the tips", "What do you need?"), ("You see exactly what is sent", "What went wrong?"), ("About Browser", "Engine age")):
+        reach(item); tap(item); check(f"{item} opens, {mode}", seen(there)); shot(f"{item.split()[0].strip(',')}-{mode}"); inspect(f"{item}, {mode}"); back()
+    back(); tap("Menu", exact=True); tap("Settings", exact=True)
     for item, there in (("stopped this week", "Something not working?"), ("Try it before", "Tell me about new ones")):
         reach(item); tap(item); check(f"{item} opens, {mode}", seen(there)); shot(f"{'Protection' if 'week' in item else 'Labs'}-{mode}"); inspect(f"{item}, {mode}")
         if "week" in item:
             for name, words in (("Ads and trackers", "Block ads and trackers"), ("Clean links", "Skip the middleman")): tap(name, exact=True); check(f"{name} opens, {mode}", seen(words)); shot(f"{name.split()[0]}-{mode}"); inspect(f"{name}, {mode}"); back()
         else: tap("How it works"); check(f"Local copies opens, {mode}", seen("Many websites load")); shot(f"Local-{mode}"); inspect(f"Local copies, {mode}"); back()
         back()
-    for item, there in (("Off unless you connect", "OpenRouter"), ("Other screenshots", "Allow until I leave"), ("Answers, and the tips", "What do you need?"), ("You see exactly what is sent", "What went wrong?"), ("About Browser", "Engine age")):
-        reach(item); tap(item); check(f"{item} opens, {mode}", seen(there)); shot(f"{item.split()[0].strip(',')}-{mode}"); inspect(f"{item}, {mode}"); back()
     back()
 
 

@@ -42,24 +42,29 @@ class Protection(private val browser: Browser) {
     /** Sites from private tabs are left out for now only, and never written down. */
     private val passing = HashSet<String>()
 
-    /** [then] runs when the first lists are in place, so no page opens before it is protected. It never waits long. */
+    /**
+     * [then] runs when the first lists are in place, so no page opens before it is protected. The engine itself needs a
+     * moment to start, and no page can open before that. From then on the lists have three seconds.
+     */
     fun start(then: () -> Unit) {
         begun = then
-        main.postDelayed(::go, 3_000)
+        main.postDelayed(::go, 12_000)
         val controller = browser.runtime.webExtensionController
         controller.ensureBuiltIn(PART, PART_ID).accept({ found ->
+            mark("found"); main.postDelayed(::go, 3_000)
             if (found == null) go()
             else if (found.metaData.allowedInPrivateBrowsing) connect(found)
             else controller.setAllowedInPrivateBrowsing(found, true).accept({ connect(it ?: found) }, { connect(found) })
         }, { go() })
     }
     private fun go() { begun?.also { begun = null; it() } }
+    private fun mark(what: String) { if (com.goreecloud.browser.BuildConfig.DEBUG || begun != null) android.util.Log.i("Browser", "Protection $what after ${android.os.SystemClock.elapsedRealtime() - browser.created} ms") }
 
     private fun connect(found: WebExtension) {
         extension = found
         found.setMessageDelegate(object : WebExtension.MessageDelegate {
             override fun onConnect(port: WebExtension.Port) {
-                this@Protection.port = port; up = true
+                this@Protection.port = port; up = true; mark("connected")
                 port.setDelegate(object : WebExtension.PortDelegate {
                     override fun onPortMessage(message: Any, port: WebExtension.Port) { (message as? JSONObject)?.let(::heard) }
                     override fun onDisconnect(port: WebExtension.Port) { if (this@Protection.port === port) { this@Protection.port = null; up = false; main.postDelayed(::again, 1_000) } }
@@ -140,7 +145,7 @@ class Protection(private val browser: Browser) {
 
     private fun heard(message: JSONObject) {
         when (message.optString("type")) {
-            "ready" -> { go(); refresh() }
+            "ready" -> { mark("ready"); go(); refresh() }
             "lists" -> message.getJSONArray("lists").objects().forEach { states[it.getString("id")] = State(it.getInt("count"), it.getLong("checked"), it.optString("problem")) }
             "counted" -> count(Tally.Day(cleaned = message.optInt("clean"), kept = message.optInt("kept")))
             "stopped" -> {
