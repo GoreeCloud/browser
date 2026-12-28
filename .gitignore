@@ -6,3 +6,4 @@ build/
 *.keystore
 local.properties
 __pycache__/
+.kotlin/

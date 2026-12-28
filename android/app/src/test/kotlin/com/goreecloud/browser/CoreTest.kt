@@ -21,15 +21,14 @@ class CoreTest {
             assertFalse(bad, Pages.allowed(bad))
     }
 
-    @Test fun `Startpage comes first, and your own search server wins once it is a Candidate`() {
+    @Test fun `Your own GoreeCloud Search is the default, and Startpage searches when there is no server`() {
         assertEquals("startpage", Engines.current(null, "").id)
         assertEquals("brave", Engines.outside[1].id)
-        assertEquals("startpage", Engines.current(null, "https://search.example", candidate = false).id)
-        assertEquals("https://search.example/search?q=a+b", Engines.current(null, "search.example/x", candidate = true).url("a b"))
-        assertEquals("startpage", Engines.current(null, "", candidate = true).id)
-        assertEquals("startpage", Engines.current(Engines.OWN, "", candidate = true).id)
+        assertEquals("https://search.example/search?q=a+b", Engines.current(null, "search.example/x").url("a b"))
+        assertEquals("startpage", Engines.current(null, "http://search.example").id)
+        assertEquals("startpage", Engines.current(Engines.OWN, "").id)
         assertEquals(Engines.OWN, Engines.current(Engines.OWN, "https://search.example").id)
-        assertEquals("brave", Engines.current("brave", "https://search.example", candidate = true).id)
+        assertEquals("brave", Engines.current("brave", "https://search.example").id)
         assertNull(Engines.own("http://search.example")); assertNotNull(Engines.own("http://192.168.1.5:9000"))
         assertEquals("https://www.startpage.com/sp/search?query=a%26b", Engines.outside[0].url("a&b"))
         assertEquals(listOf("x", "y"), Engines.readSuggestions("""["q",["x","y"]]"""))
@@ -77,6 +76,23 @@ class CoreTest {
         n = 0
         assertEquals(found.map { it.url to it.folder }.toSet(), Bookmarks.import(Bookmarks.export(found), { "${n++}" }, 5).map { it.url to it.folder }.toSet())
         assertEquals(found, Bookmarks.read(Bookmarks.write(found)))
+    }
+
+    @Test fun `the signpost holds six places, each once, and only web addresses`() {
+        val all = (1..9).fold(emptyList<Place>()) { list, i -> Places.add(list, Place("$i", "https://site$i.example/")) }
+        assertEquals(6, all.size)
+        assertEquals(listOf("2", "3", "4", "5", "6", "Again"), Places.add(all, Place("Again", "https://site1.example/")).map { it.title })
+        assertEquals(all, Places.add(all, Place("Bad", "javascript:alert(1)")))
+        assertEquals(all, Places.read(Places.write(all)))
+        assertEquals(emptyList<Place>(), Places.read("""[{"title":"File","url":"file:///etc/hosts"}]"""))
+    }
+
+    @Test fun `a place gets a readable name, and the sites opened most come first`() {
+        assertEquals("Library", Places.name("https://www.library.example/a"))
+        assertEquals("Bbc", Places.name("https://bbc.com/"))
+        val visits = listOf(Visit(9, "One", "https://rare.example/1"), Visit(8, "A", "https://often.example/a"), Visit(7, "B", "https://often.example/b"))
+        val ideas = Places.ideas(listOf(Place("Mark", "https://mark.example/")), listOf(Bookmark("1", "Mark", "https://mark.example/"), Bookmark("2", "Two", "https://two.example/x")), visits)
+        assertEquals(listOf("https://often.example/", "https://rare.example/", "https://two.example/x"), ideas.map { it.url })
     }
 
     @Test fun `download names are safe`() {

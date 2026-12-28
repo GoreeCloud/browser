@@ -43,7 +43,7 @@ private val Stars = listOf(Triple(40f, 40f, 1.6f), Triple(96f, 150f, 1.2f), Trip
 @Composable
 internal fun Landscape(
     night: Boolean, modifier: Modifier = Modifier, trail: String = "", tall: Float = 520f, sun: Offset = Offset(292f, 92f),
-    clouds: Boolean = true, pines: List<Pine> = UsualPines, faint: Boolean = false, label: String? = null, extra: DrawScope.() -> Unit = {},
+    clouds: Boolean = true, pines: List<Pine> = UsualPines, faint: Boolean = false, label: String? = null, orb: () -> Offset = { sun }, extra: DrawScope.() -> Unit = {},
 ) {
     val c = if (night) Night else Day
     val shapes = remember(tall) {
@@ -64,8 +64,7 @@ internal fun Landscape(
         }) {
             if (night) Stars.forEach { (x, y, r) -> drawCircle(Color(0xFFDCEBFF), r, Offset(x, y)) }
             else if (clouds) drawPath(cloud, Color.White)
-            drawCircle(c.orb, 30f, sun)
-            if (night) drawCircle(c.sky, 26f, Offset(sun.x + 12, sun.y - 8))
+            orb().let { at -> drawCircle(c.orb, 30f, at); if (night) drawCircle(c.sky, 26f, Offset(at.x + 12, at.y - 8)) }
             drawPath(shapes[0], c.far); drawPath(shapes[1], c.near); drawPath(shapes[2], c.mid); drawPath(shapes[3], c.front)
             line?.let { drawPath(it, c.trail, if (faint) .55f else 1f, Stroke(7f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 15f)))) }
             pines.forEach { p -> translate(p.x, p.y) { withTransform({ scale(p.size, p.size, Offset.Zero) }) { drawPath(tree, c.tree) } } }
@@ -90,9 +89,13 @@ internal fun DrawScope.brokenBridge() {
     drawPath(gap[1], wood, style = Stroke(12f)); drawPath(gap[2], wood, style = Stroke(12f, cap = StrokeCap.Round)); drawPath(gap[3], wood, style = Stroke(6f))
 }
 private val post by lazy { listOf(path("M196 420v-70"), path("M176 366h52l12 12-12 12h-52z")) }
-internal fun DrawScope.signpost() {
-    drawPath(post[0], Color(0xFF0B1A33), style = Stroke(4f)); drawPath(post[1], Gold); drawPath(post[1], Color(0xFF0B1A33), style = Stroke(3f))
+/** [turn] is 1 when the sign points on, and -1 when it points back. */
+internal fun DrawScope.signpost(turn: Float = 1f) {
+    drawPath(post[0], Color(0xFF0B1A33), style = Stroke(5f))
+    withTransform({ scale(turn, 1f, Offset(196f, 378f)) }) { drawPath(post[1], Gold); drawPath(post[1], Color(0xFF0B1A33), style = Stroke(3f, join = StrokeJoin.Round)) }
 }
+internal const val OffPath = "M-10 470C80 440 150 460 190 430"
+internal val SceneTall = 350.dp
 private val Flakes = listOf(60 to 420, 120 to 470, 200 to 440, 260 to 500, 330 to 430, 90 to 560, 170 to 530, 300 to 590, 230 to 620, 40 to 500, 350 to 540, 150 to 640, 280 to 400)
 internal fun DrawScope.snow() = Flakes.forEach { (x, y) -> drawCircle(Color(0xFFDCEBFF), 3f, Offset(x.toFloat(), y.toFloat())) }
 
@@ -129,15 +132,23 @@ private val Glyphs = mapOf(
     "file" to "M7 3h7l4 4v14H7zM14 3v4h4", "folder" to "M3 7h6l2 2h10v10H3z", "reload" to "M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5",
     "warn" to "M12 4l9 16H3zM12 10v4M12 17v.2", "receipt" to "M6 3h12v18l-3-2-3 2-3-2-3 2zM9.5 8h5M9.5 12h5", "more" to "M10.9 5.5a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0-2.2 0M10.9 12a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0-2.2 0M10.9 18.500a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0-2.2 0",
     "camera" to "M4 8h4l2-3h4l2 3h4v11H4zM9 13a3 3 0 1 0 6 0a3 3 0 1 0-6 0", "mic" to "M12 4a3 3 0 0 1 3 3v4a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v3",
+    "edit" to "M5 19l1-4L16 5l3 3L9 18zM14 7l3 3",
+    "shield" to "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4", "cookie" to "M20 12a8 8 0 1 1-8-8 3 3 0 0 0 4 4 3 3 0 0 0 4 4zM9 11v.1M12 15v.1M9 16v.1M14 11v.1",
+    "letters" to "M4 7V5h11v2M9.5 5v14M7.5 19h4M14 12v-1.5h7V12M17.5 10.5V19", "glass" to "M9 4h6a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5zM8 15l7-7M12 17l5-5",
+    "shot" to "M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0", "spark" to "M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8z",
+    "help" to "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M9.7 9.5a2.4 2.4 0 1 1 3.3 2.2c-.7.3-1 .8-1 1.6M12 16.3v.1", "flag" to "M6 21V4h11l-2 4 2 4H6",
+    "lines" to "M5 7h14M5 12h9M5 17h11", "eye" to "M3 12c4-7 14-7 18 0-4 7-14 7-18 0zM9.4 12a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0", "sweep" to "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5",
     "home" to "M4 11l8-7 8 7v9H4zM10 20v-6h4v6", "copy" to "M9 9h11v11H9zM15 9V4H4v11h5", "up" to "M6 14l6-6 6 6", "low" to "M6 10l6 6 6-6",
 )
 private val glyphPaths = HashMap<String, Path>()
 
+internal fun DrawScope.glyph(name: String, color: Color, weight: Float, alpha: Float = 1f) =
+    drawPath(glyphPaths.getOrPut(name) { path(Glyphs.getValue(name)) }, color, alpha, Stroke(weight, cap = StrokeCap.Round, join = StrokeJoin.Round))
+
 @Composable
 internal fun Glyph(name: String, color: Color, size: Dp = 22.dp, modifier: Modifier = Modifier, weight: Float = 1.9f) {
     Canvas(modifier.size(size)) {
-        val p = glyphPaths.getOrPut(name) { path(Glyphs.getValue(name)) }
         val s = this.size.width / 24f
-        withTransform({ scale(s, s, Offset.Zero) }) { drawPath(p, color, style = Stroke(weight, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+        withTransform({ scale(s, s, Offset.Zero) }) { glyph(name, color, weight) }
     }
 }

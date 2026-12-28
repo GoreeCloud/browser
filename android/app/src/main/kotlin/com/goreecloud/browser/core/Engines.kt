@@ -9,12 +9,10 @@ data class Engine(val id: String, val name: String, val search: String, val sugg
 }
 
 /**
- * GoreeCloud Search is meant to be the default. It becomes one when it reaches Candidate, and only for someone
- * who has a server for it. Everyone else starts with Startpage, then Brave Search.
+ * GoreeCloud Search is the default for everyone who entered the server they use for it.
+ * Without a server, Browser searches with Startpage by itself. A choice someone made always wins.
  */
 object Engines {
-    /** Set to true in the change that records GoreeCloud Search as a Candidate. */
-    const val OWN_SEARCH_IS_CANDIDATE = false
     const val OWN = "goreecloud"
 
     val outside = listOf(
@@ -32,14 +30,8 @@ object Engines {
     }
 
     /** What to search with. [chosen] is null until someone picks one themselves. */
-    fun current(chosen: String?, server: String, candidate: Boolean = OWN_SEARCH_IS_CANDIDATE): Engine {
-        val own = own(server)
-        return when {
-            chosen == OWN && own != null -> own
-            chosen == null && candidate && own != null -> own
-            else -> outside.find { it.id == chosen } ?: outside.first()
-        }
-    }
+    fun current(chosen: String?, server: String): Engine =
+        outside.find { it.id == chosen } ?: own(server) ?: outside.first()
 
     /** Both common answer shapes: a list whose second item holds the words, or a plain list of words. */
     fun readSuggestions(json: String): List<String> = runCatching {

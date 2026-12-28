@@ -9,7 +9,7 @@ PACKAGE = "com.goreecloud.browser.proof"
 PORT = 8111
 results = []
 args = None
-DENSITY, HEIGHT = 2.625, 2400
+DENSITY, HEIGHT, EDGE = 2.625, 2400, 2274
 
 STORY = "<!doctype html><meta name=viewport content='width=device-width'><title>Twelve books for a long winter</title><body style='font:20px/1.6 serif;margin:0'>" \
     "<div style='height:240px;background:linear-gradient(#cfe6ff,#1f4f91)'></div><div style='padding:20px'><h1>Twelve books for a long winter</h1>" \
@@ -22,7 +22,12 @@ ASK = """<!doctype html><meta name=viewport content='width=device-width'><title>
 <p id=o>waiting</p><script>function say(t){document.title=t;document.getElementById('o').textContent=t}</script>"""
 NOTE = """<!doctype html><meta name=viewport content='width=device-width'><title>empty</title><body style='margin:0'><textarea id=t style='width:100%;height:200px;font:20px serif'></textarea>
 <div style='height:4000px'></div><script>setInterval(()=>document.title=(t.value||'empty')+' at '+Math.round(scrollY),200)</script>"""
-SIZE, slow = 6_000_000, {"wait": .05}
+KEY = """<!doctype html><meta name=viewport content='width=device-width'><title>passkey</title><body style='font:20px sans-serif'>
+<button style='height:80px;width:90%' onclick="try{navigator.credentials.get({publicKey:{challenge:new Uint8Array(32),timeout:60000}}).then(()=>say('used'),e=>say('refused'))}catch(e){say('refused')}">Continue with a passkey</button>
+<script>function say(t){document.title=t+(window.PublicKeyCredential?', offered':', not offered')}</script>"""
+PINNED = """<!doctype html><meta name=viewport content='width=device-width'><title>Pinned</title><body style='margin:0;font:20px sans-serif'><p style='margin:0;background:#fc6'>First line of the page</p>
+<div style='position:fixed;bottom:0;left:0;right:0;background:#c9f;height:40px'>Pinned to the bottom</div>""" + "".join(f"<p>Line {i}</p>" for i in range(1, 80)) + "<p style='background:#3fd'>Last line of the page</p><p style='height:60px'>"
+SIZE, slow = 6_000_000, {"wait": .05, "page": 0}
 
 
 class Site(http.server.BaseHTTPRequestHandler):
@@ -45,7 +50,8 @@ class Site(http.server.BaseHTTPRequestHandler):
             except OSError:
                 pass
             return
-        body = {"/story": STORY, "/note": NOTE, "/ask": ASK, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path)
+        body = {"/story": STORY, "/note": NOTE, "/ask": ASK, "/pinned": PINNED, "/key": KEY, "/slow": STORY, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path.split("?")[0])
+        if self.path == "/slow": time.sleep(slow["page"])
         self.send_response(200 if body else 404)
         data = (body or "").encode()
         self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
@@ -119,7 +125,7 @@ def find(label, root=None, exact=False):
 
 def reach(label, exact=False):
     """Scrolls down until it is on screen."""
-    for _ in range(6):
+    for _ in range(12):
         if find(label, exact=exact): return
         shell("input swipe 500 1500 500 700 250"); time.sleep(.8)
 
@@ -139,6 +145,15 @@ def shot(name):
     pathlib.Path(args.shots, name + ".png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
 
 
+def rows(color):
+    """The first and last row of the screen that show this color near the right edge, read from the real pixels."""
+    raw = adb("exec-out", "screencap", binary=True)
+    wide, tall = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
+    start = len(raw) - wide * tall * 4
+    hit = [y for y in range(tall) if all(abs(a - b) < 12 for a, b in zip(raw[start + (y * wide + wide - 60) * 4:][:3], color))]
+    return (hit[0], hit[-1]) if hit else None
+
+
 def inspect(name, root=None):
     """Everything that can be tapped has a name and is big enough for a finger."""
     bad = []
@@ -146,10 +161,32 @@ def inspect(name, root=None):
         if not n.clickable or n.el.get("package") != PACKAGE or "gecko" in n.el.get("class", "").lower(): continue
         w, h = (n.box[2] - n.box[0]) / DENSITY, (n.box[3] - n.box[1]) / DENSITY
         if w <= 0 or h <= 0: continue
-        if not n.words().strip() and n.box[3] > HEIGHT - 60 * DENSITY: continue  # half of it is still below the edge
+        if not n.words().strip() and n.box[3] > EDGE: continue  # half of it is still below the edge
+        # A row that is cut off by an edge of the screen, or of a list, can't be measured. It counts once it has been scrolled into view.
+        if h < 43 and (n.box[1] <= 2 or n.box[3] >= EDGE - 2 or any(up.el.get("scrollable") == "true" and (n.box[1] <= up.box[1] + 2 or n.box[3] >= up.box[3] - 2) for up in above(n))): continue
         if not n.words().strip(): bad.append(f"no name at {n.box}")
         elif h < 43 or w < 24: bad.append(f"{n.words()[:40]!r} is {w:.0f} by {h:.0f}")
     check(f"{name}: every button has a name and room for a finger", not bad, bad[:6])
+
+
+def above(n):
+    while n.parent: n = n.parent; yield n
+
+
+def keyboard_away():
+    if "mInputShown=true" in shell("dumpsys input_method"): shell("input keyevent 4"); time.sleep(.8)
+
+
+def clear_way():
+    """Something else in front would take every tap and every key: a frozen System UI with its hidden notice, or a lock screen.
+    It is named, then moved aside. Browser itself is never helped along: a frozen Browser still fails."""
+    front = lambda: shell("dumpsys window | grep mCurrentFocus").strip()
+    if until(lambda: PACKAGE in front(), 5, 1): return
+    print("INFO in front of Browser:", front(), flush=True)
+    if "Application Not Responding: com.android.systemui" in front(): shell("kill -9 $(pidof com.android.systemui)")
+    shell("wm dismiss-keyguard")
+    until(lambda: PACKAGE in front(), 40, 2) or shell(f"am start -W -n {PACKAGE}/com.goreecloud.browser.MainActivity")
+    time.sleep(3)
 
 
 def back(): shell("input keyevent 4"); time.sleep(.8)
@@ -172,11 +209,12 @@ def setup():
     shot("Setup1"); inspect("Setup 1")
     tap("Set up", exact=True); seen("Make it yours"); shot("Setup2"); inspect("Setup 2")
     check("Startpage is the starting search engine", find("Startpage"))
-    tap("Search with Startpage"); seen("Brave Search"); check("The engines can be compared", find("Brave Search") and find("Your own GoreeCloud Search")); shot("Engines"); tap("Brave Search")
+    tap("Search with Startpage"); seen("Brave Search"); check("The engines can be compared", find("Brave Search") and find("GoreeCloud Search") and find("Until then, Startpage searches")); shot("Engines"); tap("Brave Search")
     check("Another engine can be picked", seen("Search with Brave Search", 5))
     tap("Search with Brave"); tap("Startpage", exact=True)
     tap("Next", exact=True); check("The last step says what is kept", seen("It all stays on this phone")); shot("Setup3"); inspect("Setup 3")
-    tap("Start", exact=True); check("Setup ends on New Tab", seen("Your trail starts here")); shot("NewTabFirst"); inspect("New Tab")
+    tap("Start", exact=True); check("Setup ends on Home", seen("Your trail starts here")); shot("HomeFirst"); inspect("Home")
+    tap("New Tab", exact=True); check("New Tab is a page of its own", seen("Put the places you go most")); shot("NewTabFirst"); inspect("New Tab, the first time")
     check("Setup is not shown again", control("status")["setup"])
 
 
@@ -186,21 +224,21 @@ def browse():
     check("The first tip appears", seen("Tip 1 of 4")); shot("PageTip"); inspect("Page with a tip")
     for _ in range(3): tap("Next", exact=True)
     tap("Done", exact=True); check("The tips end", not find("Tip ") and control("status")["tip"] == 4)
-    tap("Menu", exact=True); seen("Close menu"); shot("Menu"); inspect("Menu"); tap("Find", exact=True)
+    tap("Menu", exact=True); seen("Bring back a tab"); shot("Menu"); inspect("Menu"); tap("Find", exact=True)
     shell("input text marmot"); check("Find in page counts the matches", seen("1 of 1")); shot("Find"); tap("Close find")
     shell("input swipe 500 1500 500 500 250"); time.sleep(1.2)
-    check("The bar steps aside while reading", not find("Rewind", exact=True)); shot("Reading")
-    shell("input swipe 500 700 500 1300 250"); check("The bar comes back", seen("Rewind", 6))
+    here = screen(); check("Both bars step aside while reading", not find("All Tabs", here) and not find("Change address", here)); shot("Reading")
+    shell("input swipe 500 700 500 1300 250"); check("Both bars come back", seen("All Tabs", 6) and find("Change address")); shot("BarsBack")
     tap("Menu", exact=True); tap("Bookmark", exact=True); check("A page can be bookmarked", control("status")["bookmarks"] == 1)
     tap("Menu", exact=True); tap("Desktop site"); time.sleep(2); tap("Menu", exact=True); check("The desktop site turns on", find("On", exact=True)); back()
 
 
 def rewind():
     before = len(control("status")["tabs"])
-    tap("Tabs, ", ); tap("New tab", exact=True); go(f"localhost:{PORT}/ask"); loaded("/ask")
-    tap("Tabs, "); seen("Awake"); inspect("Tabs"); tap("Close waiting") if find("Close waiting") else tap("Close Cedar Loop")
+    tap("All Tabs, "); seen("Closed something"); tap("New Tab", exact=True); check("New Tab opens from All Tabs", seen("Where to?")); go(f"localhost:{PORT}/ask"); loaded("/ask")
+    tap("All Tabs, "); seen("Awake"); inspect("All Tabs"); tap("Close waiting") if find("Close waiting") else tap("Close Cedar Loop")
     check("Closing a tab works", until(lambda: len([t for t in control("status")["tabs"] if t["url"]]) == before, 6))
-    tap("Rewind", exact=True); check("The closed tab is in Rewind", seen("You closed Cedar Loop")); inspect("Rewind")
+    tap("Closed something"); check("The closed tab is in Rewind", seen("You closed Cedar Loop")); inspect("Rewind")
     tap("You closed Cedar Loop"); check("Rewind brings it back", loaded("/ask"), tab())
 
 
@@ -209,6 +247,7 @@ def questions():
     tap("Don’t share"); check("No means no", until(lambda: tab()["title"] == "no 1", 8), tab()["title"])
     tap("Start", exact=True); check("A page's question is shown", seen("Start the walk now?")); shot("Question"); tap("OK", exact=True)
     check("The page gets the answer", until(lambda: tab()["title"] == "answer true", 8), tab()["title"])
+    control("open", url=f"{HOME}/key"); loaded("/key"); tap("Continue with a passkey"); check("A website never waits for a passkey", until(lambda: tab()["title"] == "refused, not offered", 5), tab()["title"]); control("close", index=control("status")["selected"]); loaded("/ask")
     link = find("Next page", exact=True); print("INFO", sorted({n.el.get("class") or "" for n in screen().all()}))
     shell(f"input tap {link.box[0] + 200} {link.box[1] + int(120 * DENSITY)}"); check("A list opens as a sheet", seen("Pick one")); tap("Long", exact=True); check("The choice arrives", until(lambda: tab()["title"] == "chose Long", 8), tab()["title"])
 
@@ -235,9 +274,9 @@ def private():
     control("settings", privateScreenshots=False)
     tap("Search privately"); time.sleep(1); shell(f"input text 'localhost:{PORT}/again'"); shell("input keyevent 66"); loaded("/again")
     check("Private pages leave no trail", control("status")["visits"] == visits)
-    tap("Tabs, "); check("Private tabs have their own list", find("Private, 1")); tap("Close all", exact=True)
+    tap("All Tabs, "); check("Private tabs have their own list", seen("Private, 1")); tap("Close all private tabs")
     check("Closing them leaves nothing", not any(t["private"] for t in control("status")["tabs"]))
-    tap("Rewind", exact=True); check("Rewind never saw it", not find("Second page")); back()
+    tap("Closed something"); check("Rewind never saw it", not find("Second page")); back()
 
 
 def broken():
@@ -263,25 +302,120 @@ def own_pages(mode):
     control("sample")
     restart()
     control("sample"); time.sleep(1)
-    tap("Tabs, "); seen("Asleep"); shot(f"Tabs-{mode}"); inspect(f"Tabs, {mode}")
+    tap("All Tabs, "); seen("Asleep"); shot(f"Tabs-{mode}"); inspect(f"All Tabs, {mode}")
     tap("Select", exact=True); tap("Bus 14 times"); shot(f"Select-{mode}"); tap("Cancel", exact=True)
-    tap("New tab", exact=True); seen("Today’s trail"); shot(f"NewTab-{mode}")
+    tap("New Tab", exact=True); check(f"The signpost shows the places and what was closed, {mode}", seen("Where to?") and find("Harbor Library") and find("Just closed")); shot(f"NewTab-{mode}"); inspect(f"New Tab, {mode}")
+    tap("Edit", exact=True); shot(f"NewTabEdit-{mode}"); tap("Done", exact=True)
+    tap("Menu", exact=True); tap("Home", exact=True); check(f"Home opens from the menu, {mode}", seen("Today’s trail")); shot(f"Home-{mode}"); inspect(f"Home, {mode}")
     tap("Search or type an address"); shell("input text winter"); seen("Go to this address", 2); time.sleep(1.5); here = screen(); check(f"Typing finds open tabs, bookmarks and earlier pages, {mode}", find("Open in a tab", here) and find("Your bookmarks", here) and find("Today", here)); shot(f"Address-{mode}"); inspect(f"Address, {mode}"); back(); back() if find("Your bookmarks") else None
-    tap("Rewind", exact=True); seen("Go back to any moment"); shot(f"Rewind-{mode}"); back()
+    tap("Menu", exact=True); shot(f"Menu-{mode}"); inspect(f"Menu, {mode}"); tap("Bring back a tab"); seen("Go back to any moment"); shot(f"Rewind-{mode}"); back()
     for item, there in (("Downloads", "Saved in your phone"), ("Bookmarks", "Find a bookmark"), ("Settings", "Find a setting")):
         tap("Menu", exact=True); tap(item, exact=True); check(f"{item} opens, {mode}", seen(there)); shot(f"{item}-{mode}"); inspect(f"{item}, {mode}")
         if item != "Settings": back()
-    reach("Frosted glass is on"); tap("Frosted glass is on"); check(f"Frosted glass turns off and on, {mode}", seen("Frosted glass is off", 5)); tap("Frosted glass is off")
-    reach("Your server or OpenRouter"); tap("Your server or OpenRouter"); check(f"The AI page opens, {mode}", seen("OpenRouter")); shot(f"AI-{mode}"); back()
-    reach("Screenshots. Change"); tap("Screenshots. Change"); check(f"The screenshot page opens, {mode}", seen("Allow until I leave")); shot(f"Screenshots-{mode}"); back()
-    for item, there in (("Help", "What do you need?"), ("Report a problem", "What went wrong?"), ("About", "Engine age")):
-        reach(item, exact=True); tap(item, exact=True); check(f"{item} opens, {mode}", seen(there)); shot(f"{item.replace(' ', '')}-{mode}"); inspect(f"{item}, {mode}"); back()
+    for i in range(1, 5): shell("input swipe 500 1900 500 700 600"); time.sleep(1); shot(f"Settings{i}-{mode}"); inspect(f"Settings, part {i + 1}, {mode}")
+    for item, there in (("Off unless you connect", "OpenRouter"), ("Other screenshots", "Allow until I leave"), ("Answers, and the tips", "What do you need?"), ("You see exactly what is sent", "What went wrong?"), ("About Browser", "Engine age")):
+        reach(item); tap(item); check(f"{item} opens, {mode}", seen(there)); shot(f"{item.split()[0].strip(',')}-{mode}"); inspect(f"{item}, {mode}"); back()
     back()
+
+
+def settings():
+    """Every new control changes what it says, and nothing is deleted without a question."""
+    control("sample"); tap("Menu", exact=True); tap("Settings", exact=True); seen("Find a setting")
+    tap("Dark", exact=True); shot("Settings-picked-dark"); tap("Like my phone", exact=True)
+    slide = lambda label, part: (reach(label, exact=True), (n := find(label, exact=True)), shell(f"input tap {int(n.box[0] + (n.box[2] - n.box[0]) * part)} {(n.box[1] + n.box[3]) // 2}"), time.sleep(1))
+    tap("Find a setting"); shell("input text bigger"); time.sleep(1); here = screen(); check("Looking for a setting shows only that one", find("Websites will look like this", here) and not find("Block trackers", here)); shot("Settings-find"); keyboard_away()
+    boxes = [n for n in screen().all() if n.name == "Text on websites"]
+    if boxes: n = boxes[0]; shell(f"input tap {n.box[2] - 20} {(n.box[1] + n.box[3]) // 2}"); time.sleep(1)
+    check("The text slider changes websites", control("status")["text"] == 150, control("status")["text"]); shot("Settings-largest")
+    if boxes: shell(f"input tap {int(n.box[0] + (n.box[2] - n.box[0]) * .35)} {(n.box[1] + n.box[3]) // 2}"); time.sleep(1)
+    check("And back to normal", control("status")["text"] == 100, control("status")["text"])
+    tap("Clear", exact=True)
+    reach("See the page through the bars"); tap("See the page through the bars"); check("Frosted glass turns off", control("status")["glass"] is False); tap("See the page through the bars"); check("And on", control("status")["glass"] is True)
+    reach("Clears Rewind"); slide("Keep my pages for", .1)
+    check("Keeping fewer days asks before it deletes", seen("Delete pages older than 1 day?", 6) and control("status")["days"] == 30); shot("Fewer"); tap("Keep them"); check("Saying no keeps them", control("status")["days"] == 30)
+    slide("Keep my pages for", .95); check("Keeping more days just happens", control("status")["days"] == 90); slide("Keep my pages for", .65); time.sleep(.5)
+    if find("Keep them"): tap("Delete", exact=True)
+    check("The trail goes back to 30 days", control("status")["days"] == 30); back(); back() if not find("Menu", exact=True) else None
+
+
+def places():
+    """The signpost: add a place, open it, change it, take it away."""
+    for _ in range(len(control("status")["tabs"])): control("close", index=0)
+    control("sample"); tap("New Tab", exact=True); seen("Where to?")
+    reach("Add a place"); tap("Add a place", exact=True); check("Places can be typed or picked", seen("Or pick one")); shot("AddPlace"); inspect("Add a place")
+    tap("library.example") if find("library.example") else tap("Address", exact=True); shell(f"input text localhost:{PORT}/again"); time.sleep(.6); shot("AddPlaceTyped"); check("The Add button stays above the keyboard", find("Add Localhost")); tap("Add Localhost")
+    got = control("status")["places"]; check("The new place is on the signpost", len(got) == 5 and got[4]["url"].endswith("/again"), got); shot("FivePlaces")
+    tap(f"localhost"); check("One tap goes there", loaded("/again"), tab()); tap("New Tab", exact=True); seen("Where to?")
+    tap("Home", exact=True); check("The Home button opens Home", seen("Today’s trail")); tap("New Tab", exact=True); seen("Where to?")
+    tap("Edit", exact=True); tap("Change Harbor Library"); check("A place can be changed", seen("Change this place")); shot("ChangePlace"); inspect("Change a place"); tap("Remove", exact=True)
+    check("And taken away", [p["title"] for p in control("status")["places"]][0] == "Overnight bread"); tap("Done", exact=True)
+    tap("Bring back"); check("What was just closed comes back", until(lambda: "slowlight.example/low" in tab().get("url", ""), 10), tab())
+
+
+def close_all():
+    """One button closes every open tab, after a question, and leaves private tabs alone."""
+    control("sample"); control("open", url=f"{HOME}/again", private=True, select=False); mine = lambda: [t for t in control("status")["tabs"] if t["url"] and not t["private"]]; secret = lambda: [t for t in control("status")["tabs"] if t["url"] and t["private"]]
+    before, hidden = len(mine()), len(secret()); tap("All Tabs, "); tap("Open, "); tap("Close all", exact=True)
+    check("Close all asks first", seen(f"Close all {before} open tabs?")); shot("CloseAll"); inspect("Close all"); tap("Keep", exact=True); check("Keep closes nothing", len(mine()) == before, len(mine()))
+    tap("Close all", exact=True); tap(f"Close {before} tabs", exact=True); check("Close all closes every open tab", until(lambda: not mine(), 10), len(mine())); check("Private tabs stay open", hidden and len(secret()) == hidden, (hidden, len(secret())))
+    tap("Private, "); tap("Close all private tabs"); control("open", url=f"{HOME}/story"); loaded("/story")
+    tap("Menu", exact=True); tap("Bring back a tab"); check("Rewind still has what was closed", seen("You closed")); back()
+
+
+def server():
+    """GoreeCloud Search is the default for whoever has a server. Without one, Startpage searches by itself."""
+    tap("Menu", exact=True); tap("Settings", exact=True); reach("Live suggestions"); check("Without a server, Startpage searches", find("Sends each letter to Startpage") or find("letter to Startpage")); shot("Search-none")
+    tap("Search with GoreeCloud", exact=True); tap("Until then, Startpage searches"); tap("https://"); shell("input text https://search.example"); time.sleep(.6); keyboard_away(); shot("Search-server"); tap("Use it", exact=True)
+    check("With a server, GoreeCloud Search searches", seen("GoreeCloud Search doesn’t offer them")); shot("Search-own")
+    tap("Search with GoreeCloud", exact=True); tap("Change your search server"); tap("Remove", exact=True); check("Without it again, Startpage takes over", seen("letter to Startpage")); back()
+
+
+def bars():
+    """Where a website starts and ends while the bars are there, and while they are not."""
+    control("open", url=f"{HOME}/pinned"); loaded("/pinned"); time.sleep(1.5)
+    def edge(word): n = find(word); return n and n.box
+    top, nav, first, pinned = edge("Change address"), edge("All Tabs"), edge("First line of the page"), edge("Pinned to the bottom")
+    check("The page starts under the top bar", first and first[1] >= top[3], (top, first)); check("What a website pins to the bottom stays above the lower bar", pinned and pinned[3] <= nav[1] + 4, (nav, pinned)); shot("Pinned")
+    shell("input swipe 500 1500 500 900 300"); time.sleep(1.5); check("The bars are gone", not find("All Tabs")); now = rows((204, 153, 255)); check("Pinned things move down with the bar", now and now[1] > nav[3] and now[1] >= EDGE - 6, (nav, now)); shot("PinnedAway")
+    for _ in range(9): shell("input swipe 500 1900 500 300 90")
+    time.sleep(2); calm = [bool(find("All Tabs")) for _ in range(4)]; check("The bars stay calm at the end of a page", len(set(calm)) == 1, calm); shot("PinnedEnd"); last, foot = rows((51, 255, 221)), rows((204, 153, 255)); check("The last line can be read", last and foot and last[1] < foot[0], (last, foot))
+    if not calm[0]: shell("input swipe 500 900 500 1200 200"); time.sleep(1)
+    check("The Home button is beside the address", (home := edge("Home")) and home[2] <= edge("Change address")[0], (home, edge("Change address")))
+    check("A small move up brings both back", find("All Tabs") and find("Change address"))
+    # Slow and quick swipes from the very top: the page follows the whole finger, and the bars leave once, without flicker.
+    moved = []
+    for pace in (150, 400, 900, 1800):
+        control("open", url=f"{HOME}/note?{pace}"); loaded(f"/note?{pace}"); clear_way(); time.sleep(1); turns = control("status")["turns"]
+        shell(f"input swipe 500 1700 500 900 {pace}"); time.sleep(2.5)
+        moved.append((pace, round(int(tab()["title"].split(" at ")[1]) * DENSITY), control("status")["turns"] - turns, control("status")["heard"]))
+    # Measured where Browser hands the finger to the engine. How far the page then goes also depends on how many touch
+    # points a slow emulator delivers, with or without the bars: 40 swipes of each kind went equally far.
+    check("The engine hears the whole finger while the bars leave", all(abs(h - 800) <= 3 for *_, h in moved), moved)
+    check("The page goes along and never jumps back", all(m >= 400 for _, m, *_ in moved), moved)
+    check("The bars leave once, without flicker", all(t == 1 for _, _, t, _ in moved), moved)
+    control("open", url=f"{HOME}/pinned?last"); loaded("/pinned?last"); time.sleep(1)
+    control("sample"); [control("open", url=f"{HOME}/again?{i}", select=False) for i in range(9)]; tap("All Tabs, "); seen("Select"); shell("input swipe 500 1600 500 700 200"); time.sleep(1); check("The bar steps aside in a long list", not find("New Tab", exact=True)); shot("TabsLong")
+    shell("input swipe 500 900 500 1300 200"); time.sleep(1); check("And comes back there too", find("New Tab", exact=True)); back()
+
+
+def moves():
+    """Browser's own animations, slowed down so that pictures can be compared with the approved ones."""
+    restart()
+    burst = lambda name, n: [shot(f"Move-{name}-{i}") for i in range(n)]
+    for mode in ("light", "dark"):
+        shell(f"cmd uimode night {'yes' if mode == 'dark' else 'no'}"); control("sample")
+        slow["page"] = 5; shell("settings put global animator_duration_scale 6"); control("open", url=f"{HOME}/slow"); time.sleep(1.5); burst(f"open-{mode}", 2); loaded("/slow"); burst(f"land-{mode}", 5); slow["page"] = 0
+        shell("settings put global animator_duration_scale 10"); control("sample"); tap("Menu", exact=True); tap("Bring back a tab"); tap("Overnight bread"); burst(f"rewind-{mode}", 9); time.sleep(6); check(f"The Rewind animation ends on the page, {mode}", seen("Change address", 25))
+        shell("svc wifi disable; svc data disable"); time.sleep(5); control("open", url=f"https://example.com/?{mode}"); check(f"The path ends at a signpost, {mode}", seen("No internet right now", 30)); shot(f"Move-online-{mode}-start")
+        shell("settings put global animator_duration_scale 8; svc wifi enable; svc data enable"); until(lambda: not tab().get("problem"), 60, .2); burst(f"online-{mode}", 7); check(f"The page opens after the signpost, {mode}", until(lambda: "Example" in tab()["title"], 60))
+    shell("settings put global animator_duration_scale 1"); control("open", url=f"{HOME}/story"); loaded("/story"); control("sample")
+    tap("Menu", exact=True); tap("Bring back a tab"); n = find("Overnight bread"); shell(f"input tap {n.box[0] + 60} {n.box[1] + 20}"); time.sleep(3); check("At normal speed the animation is over in three seconds", find("Change address"))
+    shell("settings put global animator_duration_scale 0; cmd uimode night no")
 
 
 def big_text():
     shell("cmd uimode night no; settings put system font_scale 2.0"); restart(); control("sample"); time.sleep(1)
-    tap("Tabs, "); shot("Big-Tabs"); tap("New tab", exact=True); shot("Big-NewTab"); tap("Menu", exact=True); shot("Big-Menu"); tap("Settings", exact=True); shot("Big-Settings"); inspect("Settings at twice the text size"); back()
+    tap("All Tabs, "); shot("Big-Tabs"); tap("New Tab", exact=True); shot("Big-NewTab"); inspect("New Tab at twice the text size"); tap("Menu", exact=True); shot("Big-Menu"); tap("Home", exact=True); shot("Big-Home"); tap("Menu", exact=True); reach("Settings", exact=True); tap("Settings", exact=True); shot("Big-Settings"); inspect("Settings at twice the text size"); [(shell("input swipe 500 1900 500 700 600"), time.sleep(1), shot(f"Big-Settings{i}")) for i in range(1, 5)]; back()
     control("settings", ready=False); restart(); seen("Browse anywhere"); shot("Big-Setup"); check("Setup can be finished at twice the text size", find("Set up", exact=True) and find("Skip", exact=True))
     control("settings", ready=True); shell("settings put system font_scale 1.0")
 
@@ -295,7 +429,7 @@ def widgets():
 
 
 def restart():
-    shell(f"am force-stop {PACKAGE}"); shell(f"am start -W -n {PACKAGE}/com.goreecloud.browser.MainActivity"); time.sleep(2)
+    shell(f"am force-stop {PACKAGE}"); shell(f"am start -W -n {PACKAGE}/com.goreecloud.browser.MainActivity"); time.sleep(2); clear_way()
 
 
 def kills():
@@ -305,6 +439,7 @@ def kills():
         for _ in range(len(control("status")["tabs"])): control("close", index=0)
         control("open", url=f"{HOME}/note"); loaded("/note")
         word = f"word{i}"
+        clear_way()
         shell("input tap 500 400"); time.sleep(.5); shell(f"input text {word}"); shell("input keyevent 111"); shell("input swipe 500 1700 500 900 200")
         # The emulator sometimes swaps letters while typing fast. What the page really holds is what must come back.
         # The page also glides on for a moment, so wait until it stands still.
@@ -314,6 +449,11 @@ def kills():
         before = until(still, 6)
         if not before:  # the emulator dropped the swipe, so the page never moved
             shell("input swipe 500 1700 500 900 200"); before = until(still, 12)
+        if not before:  # nothing arrives at all: something of the emulator itself is in the way. Look, clear it and type again
+            print("INFO nothing arrives:", tab().get("title"), screen().words()[:200]); shot(f"blocked-{i}")
+            shell("input swipe 500 900 500 1700 200"); shell("input tap 500 400"); time.sleep(.5); shell(f"input text {word}"); shell("input keyevent 111"); shell("input swipe 500 1700 500 900 200")
+            before = until(still, 12)
+            if not before: raise RuntimeError("Taps do not reach the page, so nothing was tested")
         time.sleep(args.wait)
         shell(f"kill -9 $(pidof {PACKAGE})"); restart()
         after = until(lambda: (t := tab()) and "/note" in t.get("url", "") and before and t["title"].split(" at ")[0] == before.split(" at ")[0] and not t["title"].endswith(" 0") and t["title"], 12)
@@ -331,7 +471,7 @@ def kills():
 
 
 def main():
-    global args, DENSITY, HEIGHT
+    global args, DENSITY, HEIGHT, EDGE
     p = argparse.ArgumentParser()
     p.add_argument("--serial", required=True); p.add_argument("--apk"); p.add_argument("--shots", default="out"); p.add_argument("--only"); p.add_argument("--kills", type=int, default=0); p.add_argument("--wait", type=float, default=2, help="seconds between typing and the sudden stop")
     args = p.parse_args()
@@ -342,11 +482,12 @@ def main():
     shell("settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; cmd uimode night no; svc wifi enable; svc data enable")
     DENSITY = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
     HEIGHT = int(re.findall(r"\d+", shell("wm size"))[-1])
+    EDGE = HEIGHT - 48 * DENSITY
     if args.apk: print(adb("install", "-r", "--user", "0", args.apk, timeout=600).strip())
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     restart()
-    steps = [setup, browse, rewind, questions, downloads, private, trackers, broken, widgets, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
-    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "broken", "widgets", "light", "dark", "big"]
+    steps = [setup, browse, rewind, questions, downloads, private, trackers, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
+    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
     if args.kills: steps, names = steps + [kills], names + ["kills"]
     for name, step in zip(names, steps):
         if args.only and name not in args.only.split(","): continue

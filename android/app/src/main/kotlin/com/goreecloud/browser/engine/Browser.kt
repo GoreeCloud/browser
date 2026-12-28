@@ -53,6 +53,10 @@ class Tab(val id: String, val private: Boolean, val space: String = Options.HOME
     var form by mutableStateOf(false)
     var thumb by mutableStateOf<ImageBitmap?>(null)
     val blocked = mutableStateListOf<String>()
+    /** Something of the page is on screen. */
+    var painted by mutableStateOf(false)
+    /** The internet came back and the page is opening again by itself. */
+    var returned by mutableStateOf(false)
     var placed = false
     /** Name of the saved copy on the shelf. Always null for a private tab. */
     var state: String? = null
@@ -72,6 +76,8 @@ class Browser private constructor(val context: Context) {
     val current get() = tabs.getOrNull(selected)
     val asks = mutableStateListOf<Ask>()
     val bookmarks = mutableStateListOf<Bookmark>()
+    /** The arms of the signpost on New Tab. */
+    val places = mutableStateListOf<Place>()
     var visits by mutableStateOf(emptyList<Visit>())
         internal set
     var moments by mutableStateOf(emptyList<Moment>())
@@ -81,6 +87,11 @@ class Browser private constructor(val context: Context) {
     var host: Host? = null
     /** Raised while a page scrolls, so the bar can step aside. */
     var barShown by mutableStateOf(true)
+    /** How far the engine heard the last finger go, in pixels. For tests: it must be as far as the finger really went. */
+    var heard = 0
+    /** How often the bars left or came back while someone scrolled. For tests: it must not go up and down in one swipe. */
+    var barTurns = 0
+        private set
     var fullscreen by mutableStateOf(false)
     var onChange: () -> Unit = {}
 
@@ -250,6 +261,7 @@ class Browser private constructor(val context: Context) {
             .userAgentMode(agent(tab.desktop)).viewportMode(viewport(tab.desktop)).useTrackingProtection(true).build())
         listen(tab, session)
         tab.placed = false
+        tab.painted = false
         tab.session = session
         session.open(runtime)
         val load = {
@@ -300,6 +312,7 @@ class Browser private constructor(val context: Context) {
                 if (uri != null && Pages.isWeb(uri)) tab.url = uri
                 tab.problem = Problem.of(error, Pages.site(uri ?: tab.url), connected())
                 tab.loading = false
+                tab.returned = false
                 return null
             }
         }
@@ -321,6 +334,7 @@ class Browser private constructor(val context: Context) {
                 if (!tab.private) visits = visits.map { if (it.url == tab.url && Trail.sameDay(it.at, System.currentTimeMillis())) it.copy(title = tab.name) else it }
                 changed()
             }
+            override fun onFirstContentfulPaint(session: GeckoSession) { if (tab.placed) tab.painted = true }
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) = downloads.offered(tab, response)
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) { if (tab === current) { fullscreen = fullScreen; host?.fullscreen(fullScreen) } }
             override fun onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: GeckoSession.ContentDelegate.ContextElement) {
@@ -347,14 +361,20 @@ class Browser private constructor(val context: Context) {
         }
         session.scrollDelegate = object : GeckoSession.ScrollDelegate {
             private var last = 0
+            /** Where the page last changed direction, and how many times in a row it has moved on since. */
+            private var edge = 0
+            private var run = 0
             override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
-                if (tab !== current) return
-                val step = scrollY - last
-                if (scrollY < 40) barShown = true
-                else if (step > 24) barShown = false
-                else if (step < -24) barShown = true
-                else return
+                if (tab !== current || scrollY == last) return
+                if (run != 0 && (scrollY > last) == (last > edge)) run++ else { edge = last; run = 1 }
                 last = scrollY
+                val before = barShown
+                // A finger moves the page in many small steps. One single jump is the page itself, making use of the
+                // room the bars just gave it, and says nothing about what someone wants.
+                if (scrollY < 40) barShown = true
+                else if (run >= 2 && scrollY - edge > 24) barShown = false
+                else if (run >= 2 && scrollY - edge < -24) barShown = true
+                if (barShown != before) barTurns++
             }
         }
         session.promptDelegate = Prompts(this, tab)
@@ -457,6 +477,11 @@ class Browser private constructor(val context: Context) {
         bookmarks.addAll(fresh); saveBookmarks()
         return fresh.size
     }
+    fun keepPlaces(list: List<Place>) {
+        val kept = list.take(Places.MOST)
+        places.clear(); places.addAll(kept)
+        shelf.write(PLACES) { Places.write(kept).toByteArray() }
+    }
     private fun saveBookmarks() { val list = bookmarks.toList(); shelf.write(BOOKMARKS) { Bookmarks.write(list).toByteArray() } }
 
     /** Shares an address without the parts that only follow people around. */
@@ -508,7 +533,7 @@ class Browser private constructor(val context: Context) {
             net.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onCapabilitiesChanged(network: Network, now: NetworkCapabilities) {
                     val good = works(now)
-                    main.post { online = good; if (good && current?.problem?.kind == Problem.Kind.Offline) reload() }
+                    main.post { online = good; current?.takeIf { good && it.problem?.kind == Problem.Kind.Offline }?.let { it.painted = false; it.returned = true; reload() } }
                 }
                 override fun onLost(network: Network) { main.post { online = connected() } }
             })
@@ -546,6 +571,7 @@ class Browser private constructor(val context: Context) {
     private fun read() {
         fun <T> load(name: String, read: (String) -> T): T? = shelf.text(name)?.let { runCatching { read(it) }.getOrNull() }
         load(BOOKMARKS, Bookmarks::read)?.let(bookmarks::addAll)
+        load(PLACES, Places::read)?.let(places::addAll)
         load(VISITS, Trail::read)?.let { visits = it }
         load(MOMENTS, Moments::read)?.let { moments = it }
         load(TABS, ::JSONObject)?.let { saved ->
@@ -624,7 +650,10 @@ class Browser private constructor(val context: Context) {
     /** Turns off what the engine would fetch for itself and Browser has no use for. Tracker lists still come from Mozilla. */
     @OptIn(ExperimentalGeckoViewApi::class)
     private fun quiet() {
-        val off = listOf("network.connectivity-service.enabled", "network.captive-portal-service.enabled", "browser.region.update.enabled", "dom.push.connection.enabled")
+        val off = listOf("network.connectivity-service.enabled", "network.captive-portal-service.enabled", "browser.region.update.enabled", "dom.push.connection.enabled",
+            // Google's service on the phone refuses passkeys to browsers that are not on its list, and the engine then never
+            // answers the website. Until Browser has passkeys of its own, websites hear at once that there are none.
+            "security.webauth.webauthn")
         GeckoPreferenceController.setGeckoPrefs(off.map { SetGeckoPreference.setBoolPref(it, false, PREF_BRANCH_USER) } +
             // The engine normally reports typed text and position every ten seconds. A sudden stop would lose all of that.
             SetGeckoPreference.setIntPref("browser.sessionstore.interval", 1000, PREF_BRANCH_USER))
@@ -657,6 +686,7 @@ class Browser private constructor(val context: Context) {
         private const val MOMENTS = "moments"
         private const val VISITS = "visits"
         private const val BOOKMARKS = "bookmarks"
+        private const val PLACES = "places"
 
         // Holds only the application context.
         @SuppressLint("StaticFieldLeak") private var instance: Browser? = null

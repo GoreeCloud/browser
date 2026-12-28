@@ -93,7 +93,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd qa -port 5580 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 6144 -tcpdump "$PWD/net.pcap" > "$RUNNER_TEMP/emulator.log" 2>&1 &
           trap 'adb -s emulator-5580 emu kill || true' EXIT
           timeout 300 bash -c 'until [ "$(adb -s emulator-5580 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
-          adb -s emulator-5580 root; sleep 3; adb -s emulator-5580 wait-for-device
+          for n in 1 2 3 4 5; do adb -s emulator-5580 root && break; sleep 5; adb -s emulator-5580 wait-for-device; done; sleep 3; adb -s emulator-5580 wait-for-device
           adb -s emulator-5580 shell input keyevent 82
           adb -s emulator-5580 logcat -G 8M
           status=0
@@ -137,7 +137,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd qa -port 5582 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 6144 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           trap 'adb -s emulator-5582 emu kill || true' EXIT
           timeout 300 bash -c 'until [ "$(adb -s emulator-5582 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
-          adb -s emulator-5582 root; sleep 3; adb -s emulator-5582 wait-for-device
+          for n in 1 2 3 4 5; do adb -s emulator-5582 root && break; sleep 5; adb -s emulator-5582 wait-for-device; done; sleep 3; adb -s emulator-5582 wait-for-device
           adb -s emulator-5582 shell input keyevent 82
           adb -s emulator-5582 logcat -G 8M
           status=0
@@ -182,7 +182,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd qa -port 5584 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 6144 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           trap 'adb -s emulator-5584 emu kill || true' EXIT
           timeout 300 bash -c 'until [ "$(adb -s emulator-5584 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
-          adb -s emulator-5584 root; sleep 3; adb -s emulator-5584 wait-for-device
+          for n in 1 2 3 4 5; do adb -s emulator-5584 root && break; sleep 5; adb -s emulator-5584 wait-for-device; done; sleep 3; adb -s emulator-5584 wait-for-device
           adb -s emulator-5584 shell input keyevent 82
           adb -s emulator-5584 logcat -G 8M
           status=0

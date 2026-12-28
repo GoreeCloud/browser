@@ -35,7 +35,12 @@ class MainActivity : ComponentActivity(), Host {
         window.isNavigationBarContrastEnforced = false
         browser.host = this
         setContent { BrowserApp(way) }
-        if (savedInstanceState == null) arrived(intent)
+        if (savedInstanceState == null) {
+            // Back after a long break: Home, with "Pick up here" on the last page. Sooner than that, the page itself.
+            val last = maxOf(browser.settings.used, browser.visits.firstOrNull()?.at ?: 0L)
+            if (intent.action == Intent.ACTION_MAIN && browser.settings.ready && System.currentTimeMillis() - last > 4 * 3_600_000L) way.goHome()
+            arrived(intent)
+        }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); arrived(intent) }
@@ -58,6 +63,7 @@ class MainActivity : ComponentActivity(), Host {
 
     override fun onStart() { super.onStart(); browser.current?.session?.setActive(true) }
     override fun onStop() {
+        browser.settings.used = System.currentTimeMillis()
         browser.flush()
         // A picture-in-picture or background player is not offered in 0.1, so a hidden page rests.
         browser.current?.session?.setActive(false)

@@ -149,50 +149,7 @@ internal fun BookmarksPage(way: Way) {
     }
 }
 
-// ---- Settings, in sentences
-
-private class Part(val title: String, val find: String, val body: @Composable () -> Unit)
-
-@Composable
-internal fun SettingsPage(way: Way) {
-    val b = way.browser; val s = b.settings
-    var search by remember { mutableStateOf("") }
-    var sheet by remember { mutableStateOf("") }
-    fun pick(words: String, which: String) = Pick(words, "$words. Change") { sheet = which }
-    val shots = way.screenshots.choices
-    val parts = listOf(
-        Part("Search", "engine startpage brave duckduckgo goreecloud suggestions default find") {
-            Sentence(Plain("Use "), pick(b.engine.name, "engine"), Plain(". "), pick(if (s.liveSuggestions) "Send" else "Don’t send", "live"), Plain(" what I type until I press Search.")) },
-        Part("Rewind", "history forget delete days trail moments closed tabs") {
-            Sentence(Plain("Keep my pages for "), pick("${s.rewindDays} ${if (s.rewindDays == 1) "day" else "days"}", "days"), Plain(". "), pick("Forget everything", "forget"), Plain(" now.")) },
-        Part("Privacy", "trackers cookies location ads clear sign out data permission") {
-            Sentence(pick(if (s.blockTrackers) "Block" else "Allow", "trackers"), Plain(" trackers. Clear cookies "), pick(if (s.cookies == CookieChoice.WhenAsked) "when I ask" else "when I close my last tab", "cookies"), Plain(", or "), pick("now", "clear"), Plain(". Location: "), pick(if (s.askLocation) "ask every time" else "always say no", "location"), Plain(".")) },
-        Part("Look", "dark light theme glass blur bigger text size font") {
-            Sentence(pick(lookName(s.look).replaceFirstChar(Char::uppercase), "look"), Plain(", with "), Pick(if (s.glass) "frosted glass" else "solid bars", if (s.glass) "Frosted glass is on. Turn it off" else "Frosted glass is off. Turn it on") { s.glass = !s.glass }, Plain(" and "), pick(when (s.textPercent) { 100 -> "normal"; 120 -> "larger"; else -> "largest" }, "text"), Plain(" text on websites.")) },
-        Part("Screenshots", "screen recording recent apps capture private") {
-            Sentence(Pick(when (shots.app) { GoreeScreenshotMode.Always -> "Always allow"; GoreeScreenshotMode.UntilLeaving -> "Allow until I leave"; GoreeScreenshotMode.Block -> "Block" }, "Screenshots. Change") { way.to(Screen.Screenshots) },
-                Plain(". In private tabs: "), pick(if (s.privateScreenshots) "allow" else "never", "privateshots"), Plain(".")) },
-        Part("Home screen", "widget names trail") { Sentence(pick(if (s.widgetNames) "Show" else "Hide", "names"), Plain(" page names on the widget.")) },
-        Part("AI", "artificial intelligence openrouter server key") { Sentence(Plain("Off unless you connect one. "), Pick("Your server or OpenRouter") { way.to(Screen.Ai) }, Plain(".")) },
-    )
-    val words = search.trim().lowercase().split(' ').filter { it.isNotEmpty() }
-    val shown = parts.filter { p -> words.all { it in p.title.lowercase() || it in p.find } }
-    Sheetless("Settings", { way.page() }) {
-        Entry(search, { search = it }, "Find a setting", Modifier.padding(24.dp, 10.dp, 24.dp, 0.dp), hint = "Like “bigger text”")
-        Column(Modifier.padding(horizontal = 24.dp)) {
-            shown.forEach { p ->
-                Column(Modifier.padding(vertical = 14.dp)) { Say(p.title, Modifier.semantics { heading() }, 17.sp, weight = FontWeight.Bold); p.body() }
-                Line()
-            }
-            if (shown.isEmpty()) Say("No setting matches. Try another word, or look in Help.", Modifier.padding(vertical = 18.dp), 16.sp, look.soft)
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(22.dp)) {
-                Words("Downloads") { way.to(Screen.Downloads) }; Words("Help") { way.to(Screen.Help) }; Words("Report a problem") { way.idea = false; way.to(Screen.Report) }; Words("About") { way.to(Screen.About) }
-            }
-        }
-    }
-    Choices(way, sheet) { sheet = "" }
-}
+// ---- Settings that have a page of their own
 
 @Composable
 internal fun ScreenshotsPage(way: Way) = Sheetless("Screenshots", { way.to(Screen.Settings) }) {
@@ -288,8 +245,7 @@ internal fun ReportPage(way: Way) {
 @Composable
 internal fun AboutPage(way: Way) {
     BackHandler { way.to(Screen.Settings) }
-    val built = remember { runCatching { java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).parse(BuildConfig.ENGINE.substringAfterLast('.').take(8))!!.time }.getOrDefault(0L) }
-    val age = ((System.currentTimeMillis() - built) / DAY).coerceAtLeast(0)
+
     LazyColumn(Modifier.fillMaxSize().background(look.bg).aboveButtons()) {
         item {
             Box(Modifier.fillMaxWidth().height(280.dp)) {
@@ -302,7 +258,7 @@ internal fun AboutPage(way: Way) {
                 listOf(
                     "Version" to "${BuildConfig.VERSION_NAME}, build ${BuildConfig.VERSION_CODE}", "Channel" to BuildConfig.CHANNEL, "Made from" to "${BuildConfig.REVISION}, ${BuildConfig.REVISION_DATE}",
                     "Web engine" to "GeckoView ${BuildConfig.ENGINE.substringBefore('.')}",
-                    "Engine age" to "$age days" + when { age <= 35 -> ". Up to date"; age <= 60 -> ". Getting old"; else -> ". Too old, please update" },
+                    "Engine age" to engineAge(),
                     "License" to "GPL-3.0-or-later",
                 ).forEach { (name, value) -> Line(); Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }.padding(vertical = 11.dp), Arrangement.spacedBy(16.dp)) { Say(name, color = look.soft); Say(value, Modifier.weight(1f), weight = FontWeight.SemiBold, align = androidx.compose.ui.text.style.TextAlign.End) } }
                 Line()
