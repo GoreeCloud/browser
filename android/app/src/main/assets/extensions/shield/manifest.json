@@ -1,0 +1,10 @@
+{
+  "manifest_version": 2,
+  "name": "GoreeCloud Protection",
+  "version": "1.0",
+  "description": "Stops ads and trackers by their address, cleans links, and answers for shared parts of websites from this phone.",
+  "browser_specific_settings": { "gecko": { "id": "shield@browser.goreecloud.com" } },
+  "permissions": ["webRequest", "webRequestBlocking", "<all_urls>", "storage", "unlimitedStorage", "nativeMessaging", "geckoViewAddons"],
+  "web_accessible_resources": ["parts/*"],
+  "background": { "scripts": ["lists.js", "rules.js", "background.js"] }
+}

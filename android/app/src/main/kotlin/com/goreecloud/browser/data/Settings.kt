@@ -32,6 +32,21 @@ class Settings(context: Context) {
     var liveSuggestions by switch("live_suggestions", false)
     var rewindDays by number("rewind_days", 30)
     var blockTrackers by switch("block_trackers", true)
+    /** Built-in lists that someone turned off, by name. */
+    var listsOff by words("lists_off")
+    /** Addresses of someone's own lists, one on each line. */
+    var ownLists by words("own_lists")
+    /** Sites without protection, each with the day that was chosen, one on each line. */
+    var freeSites by words("free_sites")
+    var cleanOpen by switch("clean_open", true)
+    var cleanShare by switch("clean_share", true)
+    var skipBetween by switch("skip_between", true)
+    /** GoreeCloud Labs: when Local copies was turned on, or 0. */
+    var localSince by choice(saved.getLong("labs_local", 0L)) { putLong("labs_local", it) }
+    var localStrict by switch("labs_local_strict", false)
+    /** The experiments someone has already seen, and whether a new one may show a dot in Settings. */
+    var labsSeen by words("labs_seen")
+    var labsDot by switch("labs_dot", true)
     var cookies by named("cookies", CookieChoice.WhenAsked)
     var askLocation by switch("ask_location", true)
     var look by named("look", LookChoice.Phone)

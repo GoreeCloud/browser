@@ -38,7 +38,7 @@ import com.goreecloud.ui.material3.GoreeScreenshots
 import org.mozilla.geckoview.GeckoView
 import kotlin.math.roundToInt
 
-enum class Screen { Page, Tabs, Rewind, Downloads, Bookmarks, Settings, Ai, Screenshots, Help, Report, About, Licenses }
+enum class Screen { Page, Tabs, Rewind, Downloads, Bookmarks, Settings, Ai, Screenshots, Help, Report, About, Licenses, Protection, Ads, Links, Labs, Local, Parts }
 
 /** Where someone is among Browser's own pages, and what is open over them. */
 class Way(val browser: Browser, val screenshots: GoreeScreenshots) {
@@ -59,6 +59,8 @@ class Way(val browser: Browser, val screenshots: GoreeScreenshots) {
     var step by mutableIntStateOf(1)
     /** The report page is for a suggestion, not a problem. */
     var idea by mutableStateOf(false)
+    /** Where Local copies was opened from, so Back returns there. */
+    var local by mutableStateOf(Screen.Labs)
     /** The moment that Rewind is walking back to, while its animation plays. */
     var turning by mutableStateOf<Moment?>(null)
     /** The view on screen, so a picture can be taken before leaving it. */
@@ -174,6 +176,12 @@ private fun Main(way: Way) {
             Screen.Report -> ReportPage(way)
             Screen.About -> AboutPage(way)
             Screen.Licenses -> LicensesPage(way)
+            Screen.Protection -> ProtectionPage(way)
+            Screen.Ads -> AdsPage(way)
+            Screen.Links -> LinksPage(way)
+            Screen.Labs -> LabsPage(way)
+            Screen.Local -> LocalPage(way)
+            Screen.Parts -> PartsPage(way)
         }
         if (way.typing) AddressPage(way)
         way.turning?.let { TurnBack(way, it) }

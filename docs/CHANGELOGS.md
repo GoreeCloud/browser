@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**2026-12-27: Android 0.1.0-dev.4**
+
+- A built-in **ad blocker** with Steven Black and OISD, on from the first page. New lists come once a day and are refused when they are damaged. You can add lists of your own and leave single sites out.
+- **Clean links:** the parts that follow you are gone when a page opens, and when you copy or share a link. Links that only pass you on are skipped.
+- **Protection** in Settings brings these together, with a way to fix a site that doesn't work.
+- **GoreeCloud Labs** in Settings, for things that aren't finished. Everything there starts off.
+- **Local copies**, the first experiment: 96 shared parts of websites come from the phone, so the companies that hand them out don't see where you go.
+
 **2026-12-27: Android 0.1.0-dev.3**
 
 - A page now follows your whole finger while the bars step aside. Before, the first swipe on a page could stop short or jump back to the top.

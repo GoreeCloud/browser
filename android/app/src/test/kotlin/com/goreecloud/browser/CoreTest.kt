@@ -6,6 +6,29 @@ import org.junit.Test
 import java.util.TimeZone
 
 class CoreTest {
+    @Test fun `links are cleaned the same way here and inside the engine`() {
+        val cases = org.json.JSONObject(java.io.File("../tests/link_cases.json").readText())
+        fun each(name: String, change: (String) -> String) = cases.getJSONArray(name).let { all -> for (i in 0 until all.length()) assertEquals(all.getJSONArray(i).getString(1), change(all.getJSONArray(i).getString(0))) }
+        each("clean", CleanLinks::clean); each("direct", CleanLinks::direct)
+    }
+
+    @Test fun `the tally keeps seven days of numbers and nothing else`() {
+        var t = Tally()
+        for (day in 100L..110L) t = t.add(day, Tally.Day(stopped = 1, cleaned = 2))
+        t = t.add(110, Tally.Day(stopped = 4, kept = 5))
+        assertEquals(7, t.days.size); assertEquals(listOf(1, 1, 1, 1, 1, 1, 5), t.week(110).map { it.stopped })
+        assertEquals(Tally.Day(11, 14, 5), t.sum(110)); assertEquals(t, Tally.read(t.write()))
+        assertEquals(Tally(), Tally.read("""{"x":"1 2 3","5":"broken"}"""))
+        assertEquals(0, t.sum(200).stopped)
+    }
+
+    @Test fun `someone's own list needs a safe address`() {
+        assertEquals("lists.example", BlockLists.own("www.lists.example/ads.txt")!!.name); assertEquals("https://www.lists.example/ads.txt", BlockLists.own("www.lists.example/ads.txt")!!.url)
+        assertNull(BlockLists.own("http://lists.example/ads.txt")); assertNotNull(BlockLists.own("http://nas.lan/ads.txt"))
+        assertNull(BlockLists.own("javascript:1")); assertNull(BlockLists.own(""))
+        assertEquals(1, BlockLists.own(listOf("a.example/x", "", "https://a.example/x", "file:///x")).size)
+    }
+
     @Test fun `an address opens, anything else is searched`() {
         assertEquals(Typed.Page("https://example.com/"), Typed.read(" example.com "))
         assertEquals(Typed.Page("http://nas.lan:8080/"), Typed.read("nas.lan:8080"))

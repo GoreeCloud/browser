@@ -131,6 +131,9 @@ class Browser private constructor(val context: Context) {
         }
         .build())
     val downloads: Downloads
+    val protection = Protection(this)
+    private var shielded = false
+    private var held = false
     private val storage get() = runtime.storageController
 
     init {
@@ -141,6 +144,7 @@ class Browser private constructor(val context: Context) {
         forgetOnce()
         watchNetwork()
         quiet()
+        protection.start { shielded = true; if (held) begin() }
         if (guarded) guard() else if (once.getBoolean("guarded", false)) unguard() else begin()
         current?.let(::wake)
     }
@@ -258,7 +262,7 @@ class Browser private constructor(val context: Context) {
         if (tab.session != null || tab.url.isEmpty()) return
         val session = GeckoSession(GeckoSessionSettings.Builder()
             .usePrivateMode(tab.private).contextId(tab.space.takeIf { it != Options.HOME }).suspendMediaWhenInactive(true)
-            .userAgentMode(agent(tab.desktop)).viewportMode(viewport(tab.desktop)).useTrackingProtection(true).build())
+            .userAgentMode(agent(tab.desktop)).viewportMode(viewport(tab.desktop)).useTrackingProtection(!protection.isFree(tab.url)).build())
         listen(tab, session)
         tab.placed = false
         tab.painted = false
@@ -295,6 +299,7 @@ class Browser private constructor(val context: Context) {
 
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> {
                 val own = !tab.placed && bindPage != null && request.uri.startsWith("$bindPage#")
+                if (tab.placed && Pages.isWeb(request.uri)) protection.mind(tab, request.uri)
                 if (Pages.allowed(request.uri) || own) return GeckoResult.allow()
                 // A link for another app opens there only after a tap, and only the kinds everyone knows.
                 if (request.hasUserGesture && request.uri.substringBefore(':').lowercase() in setOf("mailto", "tel", "sms", "geo"))
@@ -356,7 +361,9 @@ class Browser private constructor(val context: Context) {
         session.contentBlockingDelegate = object : ContentBlocking.Delegate {
             override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) {
                 val site = Pages.site(event.uri)
-                if (event.isBlocking && site !in tab.blocked && tab.blocked.size < 200) tab.blocked.add(site)
+                if (!event.isBlocking) return
+                protection.stopped(tab, site)
+                if (!tab.private) protection.count(com.goreecloud.browser.core.Tally.Day(stopped = 1))
             }
         }
         session.scrollDelegate = object : GeckoSession.ScrollDelegate {
@@ -485,8 +492,9 @@ class Browser private constructor(val context: Context) {
     private fun saveBookmarks() { val list = bookmarks.toList(); shelf.write(BOOKMARKS) { Bookmarks.write(list).toByteArray() } }
 
     /** Shares an address without the parts that only follow people around. */
+    fun tidy(url: String) = if (!Pages.isWeb(url)) url else (if (settings.skipBetween) CleanLinks.direct(url) else url).let { if (settings.cleanShare) CleanLinks.clean(it) else it }
     fun share(text: String) {
-        val clean = if (Pages.isWeb(text)) CleanLinks.clean(text) else text
+        val clean = tidy(text)
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, clean), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
@@ -645,7 +653,8 @@ class Browser private constructor(val context: Context) {
         }, { failed(it) })
     }
 
-    private fun begin() { ready = true; waiting.toList().also { waiting.clear() }.forEach { it() } }
+    /** Pages open from here on, once protection is in place too. */
+    private fun begin() { if (!shielded) { held = true; return }; ready = true; waiting.toList().also { waiting.clear() }.forEach { it() } }
 
     /** Turns off what the engine would fetch for itself and Browser has no use for. Tracker lists still come from Mozilla. */
     @OptIn(ExperimentalGeckoViewApi::class)

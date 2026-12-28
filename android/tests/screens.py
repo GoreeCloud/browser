@@ -3,7 +3,7 @@
   python3 screens.py --serial emulator-5582 --apk app-x86_64-proof.apk --shots out
 Emulator only. It changes settings such as the text size and turns the network off for a moment.
 """
-import argparse, base64, http.server, json, pathlib, re, subprocess, sys, threading, time, xml.etree.ElementTree as ET
+import argparse, base64, hashlib, http.server, json, pathlib, re, subprocess, sys, threading, time, xml.etree.ElementTree as ET
 
 PACKAGE = "com.goreecloud.browser.proof"
 PORT = 8111
@@ -25,6 +25,17 @@ NOTE = """<!doctype html><meta name=viewport content='width=device-width'><title
 KEY = """<!doctype html><meta name=viewport content='width=device-width'><title>passkey</title><body style='font:20px sans-serif'>
 <button style='height:80px;width:90%' onclick="try{navigator.credentials.get({publicKey:{challenge:new Uint8Array(32),timeout:60000}}).then(()=>say('used'),e=>say('refused'))}catch(e){say('refused')}">Continue with a passkey</button>
 <script>function say(t){document.title=t+(window.PublicKeyCredential?', offered':', not offered')}</script>"""
+# "ads.localhost" is this computer too, so the only thing that can stop it is a list.
+SHOP = """<!doctype html><meta name=viewport content='width=device-width'><title>shop</title><h1>Shop</h1><script>function t(x){document.title=x}</script>
+<script src="http://ads.localhost:%d/tag.js" onerror="t('ad stopped')"></script><p>Boots</p>""" % PORT
+def lib():
+    """Two ways websites ask for a shared part: plainly, and with a fingerprint the engine must agree with."""
+    inside = pathlib.Path(__file__).parent.parent / "app/src/main/assets/extensions/shield/parts"; where = "code.jquery.com/jquery-3.7.1.min.js"
+    part = next(p for p in json.loads((inside / "parts.json").read_text())["parts"] if where in p["at"]); print_ = base64.b64encode(hashlib.sha256((inside / part["file"]).read_bytes()).digest()).decode()
+    return f"""<!doctype html><meta name=viewport content='width=device-width'><title>lib</title><h1>Library</h1><script>var got=[]</script>
+<script src="https://{where}" onload="got.push('plain '+jQuery.fn.jquery);jQuery=undefined" onerror="got.push('plain failed')"></script>
+<script src="https://{where}?2" integrity="sha256-{print_}" crossorigin="anonymous" onload="got.push('checked '+jQuery.fn.jquery)" onerror="got.push('checked failed')"></script>
+<script>addEventListener('load',()=>document.title=got.join(', '))</script>"""
 PINNED = """<!doctype html><meta name=viewport content='width=device-width'><title>Pinned</title><body style='margin:0;font:20px sans-serif'><p style='margin:0;background:#fc6'>First line of the page</p>
 <div style='position:fixed;bottom:0;left:0;right:0;background:#c9f;height:40px'>Pinned to the bottom</div>""" + "".join(f"<p>Line {i}</p>" for i in range(1, 80)) + "<p style='background:#3fd'>Last line of the page</p><p style='height:60px'>"
 SIZE, slow = 6_000_000, {"wait": .05, "page": 0}
@@ -50,7 +61,7 @@ class Site(http.server.BaseHTTPRequestHandler):
             except OSError:
                 pass
             return
-        body = {"/story": STORY, "/note": NOTE, "/ask": ASK, "/pinned": PINNED, "/key": KEY, "/slow": STORY, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path.split("?")[0])
+        body = {"/story": STORY, "/note": NOTE, "/ask": ASK, "/pinned": PINNED, "/shop": SHOP, "/lib": lib() if self.path.startswith("/lib") else "", "/tag.js": "document.title='ad loaded'", "/list.txt": "# A test list\n0.0.0.0 ads.localhost\n0.0.0.0 tracker.example\n", "/key": KEY, "/slow": STORY, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path.split("?")[0])
         if self.path == "/slow": time.sleep(slow["page"])
         self.send_response(200 if body else 404)
         data = (body or "").encode()
@@ -296,6 +307,37 @@ def trackers():
     tap("trackers blocked here"); check("The list names them", seen("Blocked on this page")); shot("Blocked"); inspect("Blocked"); tap("Close", exact=True)
 
 
+def shield():
+    """Ad blocker, clean links, sites left out, and Local copies from GoreeCloud Labs."""
+    s = lambda: control("status")["shield"]; lists = lambda: {l["id"]: l for l in s()["lists"]}; title = lambda want, seconds=20: until(lambda: want in tab().get("title", ""), seconds, .5)
+    go_ = lambda path, **k: (control("open", url=f"{HOME}/{path}", **k), loaded(f"/{path}"))
+    check("Protection is running, with both lists from inside", s()["up"] and lists()["stevenblack"]["count"] > 50000 and lists()["oisd"]["count"] > 100000, s())
+    go_("shop?1"); check("Without a rule for it, the test ad loads", title("ad loaded"), tab()["title"])
+    # Settings, Protection, Ads and trackers, Add a list
+    tap("Menu", exact=True); tap("Settings", exact=True); tap("Find a setting"); shell("input text protection"); time.sleep(1); keyboard_away(); tap("Protection", exact=True); check("Protection opens", seen("Something not working?")); shot("Protection-real"); inspect("Protection")
+    tap("Ads and trackers", exact=True); seen("Block ads and trackers"); shot("Ads-real"); reach("Add a list"); tap("Add a list", exact=True); check("A list can be added", seen("Browser reads lists of names")); inspect("Add a list")
+    tap("https://"); shell(f"input text http://localhost:{PORT}/list.txt"); time.sleep(.6); shot("AddList"); keyboard_away(); tap("Add it", exact=True)
+    own = until(lambda: next((l for i, l in lists().items() if i.startswith("own-") and l["count"] > 0), None), 20); check("The new list is read", own and own["count"] == 2, lists()); check("And shown", seen("Updated today")); shot("AdsOwn"); inspect("Ads and trackers"); back(); back(); back(); back() if not find("Menu", exact=True) else None
+    before = s()["stopped"]; go_("shop?2"); check("The ad is stopped", title("ad stopped"), tab()["title"]); check("The page counts it", until(lambda: tab()["blocked"] == 1, 8), tab()); check("So does the week", until(lambda: s()["stopped"] == before + 1, 8), (before, s()["stopped"]))
+    tap("ads and trackers blocked here"); check("The page names it", seen("ads.localhost")); shot("BlockedOne"); inspect("Blocked on this page"); tap("Something not working?"); check("One tap leaves this site out", title("ad loaded"), (tab()["title"], s()["free"])); check("And is remembered", s()["free"] == ["localhost"], s()["free"])
+    control("shield", guard="localhost"); check("Protected again, the ad is stopped", title("ad stopped"), tab()["title"])
+    before = s()["stopped"]; go_("shop?3", private=True); check("Private tabs are protected too", title("ad stopped"), tab()["title"]); time.sleep(1); check("But they are not counted", s()["stopped"] == before, (before, s()["stopped"])); control("close", index=control("status")["selected"])
+    control("open", url=f"{HOME}/shop?4&utm_source=mail&fbclid=1&id=7"); loaded("/shop?4"); check("A link is cleaned before the page sees it", tab()["url"].endswith("/shop?4&id=7"), tab()["url"]); check("And counted", until(lambda: s()["cleaned"] >= 1, 8), s()["cleaned"])
+    # The phone may end the engine's helper at any time.
+    procs = lambda: [l.split() for l in shell("ps -A -o PID,NAME").splitlines() if PACKAGE in l]; print("INFO processes", sorted({p[1] for p in procs()}), flush=True)
+    helper = [p[0] for p in procs() if "extension" in p[1].lower() or "webext" in p[1].lower()]
+    if helper: shell("kill -9 " + " ".join(helper)); check("Protection comes back after the phone ended it", until(lambda: not s()["up"], 6, .2) is not None and until(lambda: s()["up"], 20)); go_("shop?5"); check("And stops ads again", title("ad stopped"), tab()["title"])
+    else: check("The helper process was found", False, procs())
+    control("shield", refresh=True); fresh = until(lambda: all(lists()[i]["checked"] > 0 or lists()[i]["problem"] for i in ("stevenblack", "oisd")), 150, 3)
+    check("Steven Black is compared with its maker's", lists()["stevenblack"]["checked"] > 0 and lists()["stevenblack"]["count"] > 50000, lists()["stevenblack"]); print("INFO OISD", lists()["oisd"], flush=True); check("OISD is compared, or its older copy stays", fresh and lists()["oisd"]["count"] > 100000, lists()["oisd"])
+    restart(); check("Lists survive a restart", until(lambda: lists()["stevenblack"]["checked"] > 0 and any(i.startswith("own-") for i in lists()), 15), lists()); go_("shop?6"); check("And still stop ads", title("ad stopped"), tab()["title"]); print("INFO started in", control("status")["uptime"], flush=True)
+    # GoreeCloud Labs: nothing is on by itself.
+    tap("Menu", exact=True); tap("Settings", exact=True); reach("Something new to try"); check("Labs shows that there is something new", find("Something new to try")); tap("GoreeCloud Labs", exact=True); seen("Local copies"); check("Every experiment starts off", find("Off", exact=True) and not find("Turn all of them off")); shot("Labs-real"); inspect("GoreeCloud Labs")
+    tap("Local copies"); check("One tap turns it on", seen("Turn all of them off")); shot("LabsOn"); tap("How it works"); check("It explains itself", seen("Many websites load the same parts")); shot("Local-real"); inspect("Local copies"); reach("What is kept"); tap("What is kept", exact=True); check("Every part is listed", seen("bootstrap") or seen("jquery")); shot("Parts"); inspect("What is kept"); back(); back(); back(); back() if not find("Menu", exact=True) else None
+    kept = s()["kept"]; shell("svc wifi disable; svc data disable"); time.sleep(5); go_("lib?1"); check("Shared parts work without any internet", title("plain 3.7.1"), tab()["title"]); check("Also when the page checks their fingerprint", title("checked 3.7.1", 5), tab()["title"]); check("They are counted", until(lambda: s()["kept"] >= kept + 1, 8), (kept, s()["kept"])); shell("svc wifi enable; svc data enable"); time.sleep(8)
+    control("shield", local=False, drop=True); check("An own list can be removed", until(lambda: not any(i.startswith("own-") for i in lists()), 8), lists()); go_("shop?7"); check("Then its addresses load again", title("ad loaded"), tab()["title"])
+
+
 def own_pages(mode):
     """Every page of Browser's own, with the drawings' sample content."""
     shell(f"cmd uimode night {'yes' if mode == 'dark' else 'no'}"); time.sleep(1.5)
@@ -313,6 +355,12 @@ def own_pages(mode):
         tap("Menu", exact=True); tap(item, exact=True); check(f"{item} opens, {mode}", seen(there)); shot(f"{item}-{mode}"); inspect(f"{item}, {mode}")
         if item != "Settings": back()
     for i in range(1, 5): shell("input swipe 500 1900 500 700 600"); time.sleep(1); shot(f"Settings{i}-{mode}"); inspect(f"Settings, part {i + 1}, {mode}")
+    for item, there in (("stopped this week", "Something not working?"), ("Try it before", "Tell me about new ones")):
+        reach(item); tap(item); check(f"{item} opens, {mode}", seen(there)); shot(f"{'Protection' if 'week' in item else 'Labs'}-{mode}"); inspect(f"{item}, {mode}")
+        if "week" in item:
+            for name, words in (("Ads and trackers", "Block ads and trackers"), ("Clean links", "Skip the middleman")): tap(name, exact=True); check(f"{name} opens, {mode}", seen(words)); shot(f"{name.split()[0]}-{mode}"); inspect(f"{name}, {mode}"); back()
+        else: tap("How it works"); check(f"Local copies opens, {mode}", seen("Many websites load")); shot(f"Local-{mode}"); inspect(f"Local copies, {mode}"); back()
+        back()
     for item, there in (("Off unless you connect", "OpenRouter"), ("Other screenshots", "Allow until I leave"), ("Answers, and the tips", "What do you need?"), ("You see exactly what is sent", "What went wrong?"), ("About Browser", "Engine age")):
         reach(item); tap(item); check(f"{item} opens, {mode}", seen(there)); shot(f"{item.split()[0].strip(',')}-{mode}"); inspect(f"{item}, {mode}"); back()
     back()
@@ -486,8 +534,8 @@ def main():
     if args.apk: print(adb("install", "-r", "--user", "0", args.apk, timeout=600).strip())
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     restart()
-    steps = [setup, browse, rewind, questions, downloads, private, trackers, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
-    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
+    steps = [setup, browse, rewind, questions, downloads, private, trackers, shield, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
+    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "shield", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
     if args.kills: steps, names = steps + [kills], names + ["kills"]
     for name, step in zip(names, steps):
         if args.only and name not in args.only.split(","): continue

@@ -2,7 +2,7 @@
 
 A feature is listed here only when a test drives it in the real app.
 
-**Tested in:** 0.1.0-dev.3 on Android 16, on an emulator, by `android/tests/screens.py`, `android/tests/engine_proof.py` and the unit tests. Not released.
+**Tested in:** 0.1.0-dev.4 on Android 16, on an emulator, by `android/tests/screens.py`, `android/tests/engine_proof.py`, `android/tests/shield.test.js` and the unit tests. Not released.
 
 | Feature | What the test does |
 | --- | --- |
@@ -13,7 +13,8 @@ A feature is listed here only when a test drives it in the real app.
 | Two bars that step aside | Both leave while scrolling down and return with a small move up, on websites and in a long list. A website starts under the top bar, and what it pins to the bottom stays above the lower one |
 | Own animations | Plays all three, slowed down, by day and by night, and checks that the page is there at the end. They do not play when animations are off |
 | Tips | Walks through all four, once |
-| Tabs | Opens, closes, selects and sleeps tabs, and says which are asleep |
+| Tabs | Opens, closes, selects and sleeps tabs, and says which are asleep. Closes all after one question, and leaves private tabs alone |
+| GoreeCloud Search | Becomes the search engine when someone enters a server. Without one, Startpage searches |
 | Rewind | Closes a tab and brings it back |
 | Everything comes back | Stops the app without warning 100 times, two seconds after typing, and finds the tab, the place on the page and the typed words again |
 | Private tabs | Leave no trail, never reach Rewind, disappear when closed, and stay out of screenshots |
@@ -24,7 +25,13 @@ A feature is listed here only when a test drives it in the real app.
 | Permissions | A site asks for the location, and no means no |
 | Page questions and lists | Shown as sheets, and the page gets the answer |
 | Clear problem pages | A bad certificate is refused with no way around it. A missing site and no internet are explained. The page opens by itself when the internet returns |
-| Tracker blocking | Counts what was blocked and names it |
+| Ad blocker | Both lists are there from the start. A page asks for a script that a list names: it never arrives, the page and the week count it, and its name is shown. Private tabs are protected and not counted. The lists are compared with their makers', survive a restart, and damaged ones are refused |
+| Lists of your own | One is added by its address, read, used and removed again |
+| Sites left out | One tap from the page turns protection off there, and it can be turned on again |
+| Protection that comes back | The phone ends the engine's helper process, and ads are stopped again by themselves |
+| Clean links | The tracking parts are gone before the page sees the address. The same test cases run in the app and inside the engine |
+| GoreeCloud Labs | Shows that something is new, starts with everything off, and turns all of it off in one step |
+| Local copies, in Labs | With the internet turned off, a page still gets jQuery from the phone, also when the page checks its fingerprint. Every kept part is compared with its own fingerprint |
 | Frosted glass | The bars are frosted over Browser's own pages, and a switch in Settings turns it off |
 | Settings | Searches for a setting, moves both sliders, flips switches, and checks that fewer days in Rewind asks first. Opens every page behind it, in light and dark, and at twice the text size |
 | Help, reports, About | Open in light and dark. A report shows exactly what will be sent |
@@ -35,12 +42,12 @@ A feature is listed here only when a test drives it in the real app.
 **Not there yet**
 
 - Warnings about reported scam sites. The engine has no list for that by itself.
-- Notifications from websites. They stay off in 0.1.
+- Notifications from websites, and passkeys. A website hears at once that there are none.
 - Reader view, and saved copies of pages for reading offline.
 
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.4 |
+| Internal document revision | rev.5 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-26T17:12:58-06:00 |
+| Last edited | 2026-12-27T19:09:45-06:00 |

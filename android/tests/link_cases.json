@@ -1,0 +1,19 @@
+{
+  "clean": [
+    ["https://shop.example/boots?utm_source=mail&fbclid=9xK2&ref=ana", "https://shop.example/boots?ref=ana"],
+    ["https://shop.example/boots?utm_source=mail", "https://shop.example/boots"],
+    ["https://a.example/?a=1&UTM_Medium=x#utm_source=stays", "https://a.example/?a=1#utm_source=stays"],
+    ["https://a.example/#?utm_source=stays", "https://a.example/#?utm_source=stays"],
+    ["https://a.example/?q=utm_source", "https://a.example/?q=utm_source"],
+    ["https://a.example/?a=%20b+c&&d", "https://a.example/?a=%20b+c&&d"]
+  ],
+  "direct": [
+    ["https://www.google.com/url?q=https%3A%2F%2Fa.example%2Fpage%3Fid%3D3&sa=D", "https://a.example/page?id=3"],
+    ["https://l.facebook.com/l.php?u=https%3A%2F%2Fa.example%2F&h=abc", "https://a.example/"],
+    ["https://www.google.com/search?q=https://a.example/", "https://www.google.com/search?q=https://a.example/"],
+    ["https://www.google.com/url?q=javascript:alert(1)", "https://www.google.com/url?q=javascript:alert(1)"],
+    ["https://www.google.com/url?q=https://www.google.com/url", "https://www.google.com/url?q=https://www.google.com/url"],
+    ["https://evil.example/url?q=https://a.example/", "https://evil.example/url?q=https://a.example/"],
+    ["https://out.reddit.com/t3_x?url=https%3A%2F%2Fa.example%2F&token=1", "https://a.example/"]
+  ]
+}
