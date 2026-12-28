@@ -7,7 +7,7 @@ Android 0.1 uses GoreeCloud UI. Someone can also enter the address of their own 
 | GoreeCloud UI | Compose kit, Qt Quick parts, window controls | Usable. The Linux window adapter still needs proof |
 | GoreeShield | Shared privacy choices and Receipt wording | Prototype. Browser ships its own local controls first |
 | Wardveil | Engine patch alerts and release checks | To be agreed |
-| Open Sync | Bookmarks, settings, themes, Spaces, extension choices and Hand over, encrypted, opt-in. Passwords follow Vault's own rules | Tested with made-up people, not deployed |
+| Open Sync | Bookmarks, settings, themes, Spaces and Hand over, encrypted, opt-in. Passwords follow Vault's own rules | Tested with made-up people, not deployed |
 | Identity | Sign-in for sync only. Browsing never needs an account | Only needed with sync |
 | Mesh | List of my services for the Home space, and `browser open` for tools | Optional |
 
@@ -24,6 +24,6 @@ Also: Vault, Bookmarks, Search, Dispatch, Lite Browser, and a command line for o
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.2 |
+| Internal document revision | rev.3 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-26T04:57:01-06:00 |
+| Last edited | 2026-12-28T23:25:42+00:00 |

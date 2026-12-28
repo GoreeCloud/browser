@@ -7,7 +7,7 @@
 1. An upstream engine security fix reaches my users **within 72 hours**. An automated check runs every day and opens an issue when an update is out. If I cannot keep this promise, I do not give the browser to my family.
 2. The page sandbox is never switched off, including to make packaging easier. A test checks every page process on Android.
 3. Web pages can never call app functions directly. Android 0.1 gives them none.
-4. Android 0.1 has no extensions. When they come, each one shows its permissions before it installs, and works only in the Spaces I tick. None can reach passwords, private tabs or browser pages.
+4. I do not admit user-installable extensions or third-party extension marketplaces. Bundled Browser-owned engine components remain constrained by least privilege and engine sandboxing; native user scripts/styles cannot access credentials, private-tab data or other Spaces.
 5. Every release is signed, has checksums and can be rolled back without losing data.
 
 ## Privacy
@@ -30,6 +30,6 @@ Use [private vulnerability reporting](https://github.com/GoreeCloud/browser/secu
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.2 |
+| Internal document revision | rev.3 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-26T04:57:01-06:00 |
+| Last edited | 2026-12-28T23:25:42+00:00 |
