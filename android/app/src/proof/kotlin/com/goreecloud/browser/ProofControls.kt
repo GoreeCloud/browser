@@ -88,7 +88,7 @@ class ProofControls : ContentProvider() {
             .put("setup", browser.settings.ready).put("tip", browser.settings.tip).put("visits", browser.visits.size).put("moments", browser.moments.size)
             .put("places", JSONArray(browser.places.map { JSONObject().put("title", it.title).put("url", it.url) })).put("glass", browser.settings.glass)
             .put("text", browser.settings.textPercent).put("days", browser.settings.rewindDays).put("bars", browser.barShown).put("turns", browser.barTurns).put("heard", browser.heard)
-            .put("shield", browser.protection.run { JSONObject().put("up", up).put("free", JSONArray(free.map { it.first })).put("stopped", week().stopped).put("cleaned", week().cleaned).put("kept", week().kept)
+            .put("shield", browser.protection.run { JSONObject().put("up", up).put("readyConnection", readyConnection).put("free", JSONArray(free.map { it.first })).put("stopped", week().stopped).put("cleaned", week().cleaned).put("kept", week().kept)
                 .put("lists", JSONArray(lists.map { l -> JSONObject().put("id", l.id).put("on", on(l)).put("count", states[l.id]?.count ?: -1).put("checked", states[l.id]?.checked ?: -1L).put("problem", states[l.id]?.problem ?: "") })) })
             .put("bookmarks", browser.bookmarks.size).put("downloads", JSONArray(browser.downloads.list.map { JSONObject().put("name", it.name).put("state", it.state.name).put("done", it.done).put("total", it.total) }))
             .put("tabs", JSONArray(browser.tabs.map {

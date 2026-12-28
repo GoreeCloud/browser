@@ -38,6 +38,10 @@ class Protection(private val browser: Browser) {
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var extension: WebExtension? = null
     private var port: WebExtension.Port? = null
+    private var connection = 0L
+    /** Process-local proof of a new connection whose rules have been acknowledged. */
+    internal var readyConnection = 0L
+        private set
     private var begun: (() -> Unit)? = null
     /** Sites from private tabs are left out for now only, and never written down. */
     private val passing = HashSet<String>()
@@ -64,9 +68,11 @@ class Protection(private val browser: Browser) {
         extension = found
         found.setMessageDelegate(object : WebExtension.MessageDelegate {
             override fun onConnect(port: WebExtension.Port) {
-                this@Protection.port = port; up = true; mark("connected")
+                this@Protection.port = port; connection++; up = true; mark("connected")
                 port.setDelegate(object : WebExtension.PortDelegate {
-                    override fun onPortMessage(message: Any, port: WebExtension.Port) { (message as? JSONObject)?.let(::heard) }
+                    override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                        if (this@Protection.port === port) (message as? JSONObject)?.let(::heard)
+                    }
                     override fun onDisconnect(port: WebExtension.Port) { if (this@Protection.port === port) { this@Protection.port = null; up = false; main.postDelayed(::again, 1_000) } }
                 })
                 tell()
@@ -145,7 +151,7 @@ class Protection(private val browser: Browser) {
 
     private fun heard(message: JSONObject) {
         when (message.optString("type")) {
-            "ready" -> { mark("ready"); go(); refresh() }
+            "ready" -> { readyConnection = connection; mark("ready"); go(); refresh() }
             "lists" -> message.getJSONArray("lists").objects().forEach { states[it.getString("id")] = State(it.getInt("count"), it.getLong("checked"), it.optString("problem")) }
             "counted" -> count(Tally.Day(cleaned = message.optInt("clean"), kept = message.optInt("kept")))
             "stopped" -> {

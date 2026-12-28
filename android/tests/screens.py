@@ -325,8 +325,28 @@ def shield():
     control("open", url=f"{HOME}/shop?4&utm_source=mail&fbclid=1&id=7"); loaded("/shop?4"); check("A link is cleaned before the page sees it", tab()["url"].endswith("/shop?4&id=7"), tab()["url"]); check("And counted", until(lambda: s()["cleaned"] >= 1, 8), s()["cleaned"])
     # The phone may end the engine's helper at any time.
     # Every page and helper has a process of the same name, so all of them go at once.
-    kids = [l.split()[0] for l in shell("ps -A -o PID,NAME").splitlines() if PACKAGE in l and "GeckoChildProc" in l]; shell("kill -9 " + " ".join(kids))
-    check("The phone ends the helper process", kids and until(lambda: not s()["up"], 8, .2), kids); check("Protection comes back by itself", until(lambda: s()["up"], 25)); go_("shop?5"); check("And stops ads again", title("ad stopped"), tab()["title"])
+    epoch = s()["readyConnection"]
+    check("Protection acknowledged rules before the interruption", epoch > 0, epoch)
+    def child_pids():
+        table = subprocess.run(["adb", "-s", args.serial, "shell", "ps -A -o PID,NAME"],
+                               capture_output=True, timeout=15, check=True).stdout.decode()
+        if not table.splitlines() or table.splitlines()[0].split() != ["PID", "NAME"]:
+            raise RuntimeError("Could not read the Android process table")
+        return {l.split()[0] for l in table.splitlines()[1:]
+                if PACKAGE in l and "GeckoChildProc" in l and l.split()[0].isdigit()}
+    kids = child_pids()
+    check("The helper processes were found", bool(kids), sorted(kids))
+    if kids:
+        killed = subprocess.run(["adb", "-s", args.serial, "shell", "kill -9 " + " ".join(sorted(kids))],
+                                capture_output=True, timeout=15)
+        check("The phone accepts the process termination", killed.returncode == 0,
+              killed.stderr.decode(errors="replace"))
+        check("The phone ends the helper processes", until(lambda: kids.isdisjoint(child_pids()), 8, .2), sorted(kids))
+    # A new port can reconnect between polls. Require a new acknowledged connection,
+    # not merely an existing true 'up' flag or observation of a brief false value.
+    check("Protection comes back with rules acknowledged on a new connection",
+          until(lambda: s()["readyConnection"] > epoch, 25, .2))
+    go_("shop?5"); check("And stops ads again", title("ad stopped"), tab()["title"])
     control("shield", refresh=True); fresh = until(lambda: all(lists()[i]["checked"] > 0 or lists()[i]["problem"] for i in ("stevenblack", "oisd")), 150, 3)
     check("Steven Black is compared with its maker's", lists()["stevenblack"]["checked"] > 0 and lists()["stevenblack"]["count"] > 50000, lists()["stevenblack"]); print("INFO OISD", lists()["oisd"], flush=True); check("OISD is compared, or its older copy stays", fresh and lists()["oisd"]["count"] > 100000, lists()["oisd"])
     restart(); check("Lists survive a restart", until(lambda: lists()["stevenblack"]["checked"] > 0 and any(i.startswith("own-") for i in lists()), 15), lists()); go_("shop?6"); check("And still stop ads", title("ad stopped"), tab()["title"]); print("INFO start", [l.split("Browser : ")[-1] for l in shell("logcat -d -s Browser:I").splitlines() if " after " in l or "waited" in l][-4:], flush=True)
