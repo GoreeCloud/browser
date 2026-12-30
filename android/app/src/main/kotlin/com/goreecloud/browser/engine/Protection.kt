@@ -43,8 +43,15 @@ class Protection(private val browser: Browser) {
     internal var readyConnection = 0L
         private set
     private var begun: (() -> Unit)? = null
-    private var attempt = 0L
+    internal var attempt = 0L
+        private set
     private var rulesSent = 0L
+    // Proof builds may delay the rules to exercise the real failure path. No bypass or enable control.
+    private var proofHoldRules = browser.options.holdShield
+    internal fun releaseProofRules() {
+        check(com.goreecloud.browser.BuildConfig.PROOF_CONTROLS)
+        proofHoldRules = false
+    }
     var startupFailed by mutableStateOf(false)
         private set
     private val deadline = Runnable { if (begun != null) { startupFailed = true; mark("not ready") } }
@@ -146,10 +153,13 @@ class Protection(private val browser: Browser) {
     fun mind(tab: Tab, url: String = tab.url) { tab.session?.settings?.useTrackingProtection = !isFree(url) }
 
     /** Tells the part inside the engine what someone chose. */
-    fun tell() = send(JSONObject().put("type", "rules").put("generation", ++rulesSent).put("on", settings.blockTrackers)
-        .put("lists", JSONArray(lists.map { JSONObject().put("id", it.id).put("url", it.url).put("on", on(it)).put("inside", it.inside) }))
-        .put("off", JSONArray(free.map { it.first } + passing)).put("clean", settings.cleanOpen).put("skip", settings.skipBetween)
-        .put("local", settings.localSince > 0).put("strict", settings.localStrict))
+    fun tell() {
+        if (proofHoldRules) return
+        send(JSONObject().put("type", "rules").put("generation", ++rulesSent).put("on", settings.blockTrackers)
+            .put("lists", JSONArray(lists.map { JSONObject().put("id", it.id).put("url", it.url).put("on", on(it)).put("inside", it.inside) }))
+            .put("off", JSONArray(free.map { it.first } + passing)).put("clean", settings.cleanOpen).put("skip", settings.skipBetween)
+            .put("local", settings.localSince > 0).put("strict", settings.localStrict))
+    }
     private fun send(message: JSONObject) { runCatching { port?.postMessage(message) } }
 
     /** Compares the lists with their makers' once a day. On a connection that costs money it waits up to four days. */

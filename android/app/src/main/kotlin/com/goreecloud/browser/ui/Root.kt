@@ -30,6 +30,7 @@ import com.goreecloud.browser.core.Moment
 import com.goreecloud.browser.core.Place
 import com.goreecloud.browser.data.LookChoice
 import com.goreecloud.browser.engine.Browser
+import com.goreecloud.browser.engine.Problem
 import com.goreecloud.browser.engine.Tab
 import com.goreecloud.ui.material3.GoreeBehindGlass
 import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
@@ -219,6 +220,7 @@ private fun PageArea(way: Way, tab: Tab?) {
     val density = LocalDensity.current
     val shown = way.screen == Screen.Page
     val onPage = tab != null && tab.url.isNotEmpty()
+    val problem = if (b.protection.startupFailed) Problem.protection else tab?.problem
     val finding = way.finding && onPage
     val keys = WindowInsets.ime.getBottom(density) > 0
     val reader = screenReader()
@@ -229,7 +231,7 @@ private fun PageArea(way: Way, tab: Tab?) {
     LaunchedEffect(tab, tab?.url) { way.blocked = false; way.finding = false }
 
     // Both bars step aside together. They stay for a screen reader, which finds its way by what is on screen.
-    val aside = onPage && !b.barShown && tab.problem == null && !finding && !reader
+    val aside = onPage && !b.barShown && problem == null && !finding && !reader
     val gone by animateFloatAsState(if (aside) 1f else 0f, tween(220), label = "bars")
     val topTall = with(density) { TopRoom.roundToPx() }
     val bottomTall = if (keys && !finding) 0 else barHeight
@@ -255,8 +257,8 @@ private fun PageArea(way: Way, tab: Tab?) {
                     if (gone == 0f || gone == 1f) view.post { placed(view) }
                 }
             }
-            (if (b.protection.startupFailed) com.goreecloud.browser.engine.Problem.protection else tab.problem)?.let { ProblemPage(way, tab, it) }
-            if (tab.returned && tab.problem == null) OnlineAgain(tab)
+            problem?.let { ProblemPage(way, tab, it) }
+            if (tab.returned && problem == null) OnlineAgain(tab)
         } else if (tab?.private == true) PrivatePage() else GoreeBehindGlass(Modifier.fillMaxSize()) { if (way.home) HomePage(way) else NewTabPage(way) }
 
         if (!b.fullscreen && !way.typing && gone < 1f) {
@@ -265,7 +267,7 @@ private fun PageArea(way: Way, tab: Tab?) {
                 if (finding) Box(Modifier.aboveButtons().onSizeChanged { barHeight = it.height }.navigationBarsPadding().imePadding().padding(start = 12.dp, end = 12.dp, bottom = 10.dp).widthIn(max = 560.dp)) { FindBar(way, tab) }
                 else if (!keys) Box(Modifier.aboveButtons().onSizeChanged { barHeight = it.height }) { NavBar(way, tab, Modifier.navPlace(), glass = !onPage) }
             }
-            if (shown && onPage && tab.problem == null && !finding && !keys && gone == 0f) Tip(way)
+            if (shown && onPage && problem == null && !finding && !keys && gone == 0f) Tip(way)
         }
     }
 }

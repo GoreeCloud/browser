@@ -6,6 +6,12 @@ import org.junit.Test
 import java.util.TimeZone
 
 class CoreTest {
+    @Test fun `normal builds cannot activate proof-only shield fault injection`() {
+        assertFalse(BuildConfig.PROOF_CONTROLS)
+        assertFalse(Options(org.json.JSONObject().put("holdShield", true)).holdShield)
+        assertFalse(Options(org.json.JSONObject()).holdShield)
+    }
+
     @Test fun `links are cleaned the same way here and inside the engine`() {
         val cases = org.json.JSONObject(java.io.File("../tests/link_cases.json").readText())
         fun each(name: String, change: (String) -> String) = cases.getJSONArray(name).let { all -> for (i in 0 until all.length()) assertEquals(all.getJSONArray(i).getString(1), change(all.getJSONArray(i).getString(0))) }

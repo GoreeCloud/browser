@@ -6,6 +6,7 @@
 
 - Pending startup navigation now waits for a matching rules acknowledgement rather than proceeding on a timeout or initialization error. A failed startup offers a retry without dropping the tabs.
 - Browser's bundled filtering component refuses website requests before its first rules load. A simulated engine test reproduced the previous permissive default and now passes, including failure and recovery; the Android unit tests, Kotlin compilation and proof lint pass. Full runtime startup and interruption coverage, visual acceptance and device installation remain outstanding.
+- Added a proof-only startup fault fixture: a loopback HTTP server counts the exact pending page and its asset before timeout, through an unsuccessful retry, and after a successful retry. Production and preview build configuration disable the injection. First-use tips and reconnect messages no longer overlay the startup error screen. The fixture server and source checks passed locally; the complete Android UI/network scenario remains pending hosted execution.
 
 **2026-12-27: Android 0.1.0-dev.4**
 
@@ -57,6 +58,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.8 |
+| Internal document revision | rev.9 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-30T04:52:34+00:00 |
+| Last edited | 2026-12-30T05:04:06+00:00 |

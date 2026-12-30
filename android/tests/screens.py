@@ -3,7 +3,7 @@
   python3 screens.py --serial emulator-5582 --apk app-x86_64-proof.apk --shots out
 Emulator only. It changes settings such as the text size and turns the network off for a moment.
 """
-import argparse, base64, hashlib, http.server, json, pathlib, re, subprocess, sys, threading, time, xml.etree.ElementTree as ET
+import argparse, base64, hashlib, http.server, json, pathlib, re, subprocess, sys, threading, time, uuid, xml.etree.ElementTree as ET
 
 PACKAGE = "com.goreecloud.browser.proof"
 PORT = 8111
@@ -39,6 +39,28 @@ def lib():
 PINNED = """<!doctype html><meta name=viewport content='width=device-width'><title>Pinned</title><body style='margin:0;font:20px sans-serif'><p style='margin:0;background:#fc6'>First line of the page</p>
 <div style='position:fixed;bottom:0;left:0;right:0;background:#c9f;height:40px'>Pinned to the bottom</div>""" + "".join(f"<p>Line {i}</p>" for i in range(1, 80)) + "<p style='background:#3fd'>Last line of the page</p><p style='height:60px'>"
 SIZE, slow = 6_000_000, {"wait": .05, "page": 0}
+probe_requests = {}
+probe_lock = threading.Lock()
+
+
+def probe_count(path):
+    with probe_lock:
+        return probe_requests.get(path, 0)
+
+
+def register_probe(token):
+    assert re.fullmatch(r"[0-9a-f]{32}", token)
+    paths = f"/startup-probe?{token}", f"/startup-asset?{token}"
+    with probe_lock:
+        assert not any(p in probe_requests for p in paths)
+        probe_requests.update(dict.fromkeys(paths, 0))
+    return paths
+
+
+def remove_probe(*paths):
+    with probe_lock:
+        for path in paths:
+            probe_requests.pop(path, None)
 
 
 class Site(http.server.BaseHTTPRequestHandler):
@@ -47,6 +69,25 @@ class Site(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_): pass
 
     def do_GET(self):
+        if self.path.startswith(("/startup-probe?", "/startup-asset?")):
+            token = self.path.split("?", 1)[1]
+            if not re.fullmatch(r"[0-9a-f]{32}", token):
+                self.send_error(400); return
+            with probe_lock:
+                known = self.path in probe_requests
+                if known: probe_requests[self.path] += 1
+            if not known:
+                self.send_error(404); return
+            if self.path.startswith("/startup-probe?"):
+                body = f"<title>startup pending</title><script src='/startup-asset?{token}'></script>"
+            else:
+                body = "document.title='startup control loaded'"
+            data = body.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript" if self.path.startswith("/startup-asset?") else "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers(); self.wfile.write(data); return
         if self.path == "/file.bin":
             start = int((re.search(r"bytes=(\d+)-", self.headers.get("Range", "")) or [0, 0])[1])
             self.send_response(206 if start else 200)
@@ -362,6 +403,62 @@ def shield():
     control("shield", local=False, drop=True); check("An own list can be removed", until(lambda: not any(i.startswith("own-") for i in lists()), 8), lists()); go_("shop?7"); check("Then its addresses load again", title("ad loaded"), tab()["title"])
 
 
+def startup_gate():
+    """A real loopback server witnesses denial, timeout, retry and positive control."""
+    prior = control("status")
+    old = json.loads(prior["options"])
+    control("settings", ready=True, tip=0)
+    page, asset = register_probe(uuid.uuid4().hex)
+    try:
+        control("options", **{**old, "holdShield": True})
+        shell(f"am force-stop {PACKAGE}")
+        shell(f"am start -W -n {PACKAGE}/com.goreecloud.browser.MainActivity -a android.intent.action.VIEW -d '{HOME}{page}'")
+        waiting = until(lambda: (s := control("status"))["shield"]["startupFailed"] and s, 35, .5)
+        check("Withheld rules reach the startup timeout", waiting is not None)
+        if waiting is None:
+            raise RuntimeError("Startup did not reach the injected failure")
+        selected = waiting["tabs"][waiting["selected"]] if waiting["selected"] >= 0 else {}
+        check("Startup timeout does not release the pending page",
+              not waiting["ready"] and waiting["opened"] == -1 and not waiting["shield"]["up"]
+              and page in selected.get("url", "") and not selected.get("placed"))
+        check("No main-page or subresource request reached the server before timeout",
+              probe_count(page) == probe_count(asset) == 0)
+        clear_way()
+        check("Startup failure explains why the page was not opened", seen("Protection isn’t ready"))
+        check("A first-use tip does not cover the startup failure", not find("Tip 1 of 4"))
+        shot("ProtectionStartupFailure"); inspect("Protection startup failure")
+        tap("Try again", exact=True)
+        second = until(lambda: (s := control("status"))["shield"]["startupAttempt"] > waiting["shield"]["startupAttempt"]
+                       and s["shield"]["startupFailed"] and s, 35, .5)
+        check("Retry with rules still missing remains closed", second is not None and not second["ready"]
+              and probe_count(page) == probe_count(asset) == 0)
+        if second is None:
+            raise RuntimeError("Retry did not reach the injected failure")
+        control("shield", releaseRules=True)
+        tap("Try again", exact=True)
+        recovered = until(lambda: (s := control("status"))["ready"] and s["shield"]["up"]
+                          and s["shield"]["startupAttempt"] > second["shield"]["startupAttempt"]
+                          and s["shield"]["readyConnection"] > 0 and s, 35, .5)
+        check("Retry acknowledges rules and releases startup", recovered is not None)
+        check("Positive control loads the same pending page and its asset",
+              until(lambda: probe_count(page) > 0 and probe_count(asset) > 0
+                    and tab().get("title") == "startup control loaded", 40, .5))
+        check("Successful retry clears the startup error",
+              not control("status")["shield"]["startupFailed"])
+    finally:
+        # A proof-only fault must not affect the next test, even if an assertion or UI action fails.
+        try:
+            control("options", **old)
+            control("settings", ready=prior["setup"], tip=prior["tip"])
+            # Remove only the disposable fixture tab, never another tab.
+            tabs = control("status")["tabs"]
+            for index in reversed(range(len(tabs))):
+                if tabs[index]["url"] == HOME + page: control("close", index=index)
+            restart()
+        finally:
+            remove_probe(page, asset)
+
+
 def own_pages(mode):
     """Every page of Browser's own, with the drawings' sample content."""
     shell(f"cmd uimode night {'yes' if mode == 'dark' else 'no'}"); time.sleep(1.5)
@@ -551,7 +648,7 @@ def main():
     args = p.parse_args()
     if not args.serial.startswith("emulator-"): sys.exit("Emulator only")
     pathlib.Path(args.shots).mkdir(exist_ok=True, parents=True)
-    threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Site).serve_forever, daemon=True).start()
+    threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Site).serve_forever, daemon=True).start()
     adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
     shell("settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; cmd uimode night no; svc wifi enable; svc data enable")
     DENSITY = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
@@ -560,8 +657,8 @@ def main():
     if args.apk: print(adb("install", "-r", "--user", "0", args.apk, timeout=600).strip())
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     restart()
-    steps = [setup, browse, rewind, questions, downloads, private, trackers, shield, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
-    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "shield", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
+    steps = [setup, browse, rewind, questions, downloads, private, trackers, shield, startup_gate, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
+    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "shield", "startup-gate", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
     if args.kills: steps, names = steps + [kills], names + ["kills"]
     for name, step in zip(names, steps):
         if args.only and name not in args.only.split(","): continue

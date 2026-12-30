@@ -23,6 +23,7 @@ android {
         buildConfigField("String", "REVISION_DATE", "\"${git("show", "-s", "--format=%cs", "HEAD")}\"")
         buildConfigField("String", "ENGINE", "\"$engineVersion\"")
         buildConfigField("String", "CHANNEL", "\"Development\"")
+        buildConfigField("boolean", "PROOF_CONTROLS", "false")
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildTypes {
@@ -39,6 +40,7 @@ android {
         create("proof") {
             initWith(getByName("release"))
             applicationIdSuffix = ".proof"
+            buildConfigField("boolean", "PROOF_CONTROLS", "true")
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }
