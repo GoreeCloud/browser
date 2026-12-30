@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**2026-12-30: Filtering connection lifetime (development, not released)**
+
+- The filtering component closes its request gate on native port loss and cannot be reopened by pending or stale rules. A regression failed before the fix and passed afterward, including ordinary/private requests and late rule completion. Continuous interruption protection outside the retained component is still unverified.
+- Previous exact revisions 07d432e4 and 38454f30 passed hosted runs 52682406124 and 52683896237 respectively. The latter passed 243/243 Android screen checks and 30/30 engine checks, including the ten negative-startup and retry checks. The optional 100-stop job was skipped. The new disconnect patch requires its own hosted proof and no phone update is claimed.
+
 **2026-12-29: Android protection hardening (development, not released)**
 
 - Pending startup navigation now waits for a matching rules acknowledgement rather than proceeding on a timeout or initialization error. A failed startup offers a retry without dropping the tabs.
@@ -58,6 +63,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.9 |
+| Internal document revision | rev.10 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-30T05:04:06+00:00 |
+| Last edited | 2026-12-30T10:41:46+00:00 |

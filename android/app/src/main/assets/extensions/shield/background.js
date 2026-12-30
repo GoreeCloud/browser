@@ -3,8 +3,10 @@ const DAY = 24 * 60 * 60 * 1000, MOST = 24 * 1024 * 1024;
 const everything = { urls: ["<all_urls>"] }, mine = browser.runtime.getURL("");
 const shield = new Shield();
 const shelf = new Map(); // list id -> { list, count, tag, checked, changed, problem, tried }
-let wanted = [], ready = false;
+let wanted = [], ready = false, connected = true;
 const app = browser.runtime.connectNative("shield");
+// This connection owns readiness. A disconnected instance stays closed until replaced.
+app.onDisconnect.addListener(() => { connected = false; ready = false; });
 const tell = message => { try { app.postMessage(message); } catch { /* Browser is leaving */ } };
 
 // ---- What was stopped, sent on in small bundles
@@ -90,6 +92,7 @@ const queue = job => { line = line.then(job).catch(e => tell({ type: "trouble", 
 
 app.onMessage.addListener(m => {
   if (m.type === "rules") queue(async () => {
+    if (!connected) return;
     wanted = m.lists; shield.on = m.on; shield.off = new Set(m.off); shield.clean = m.clean; shield.skip = m.skip;
     shield.local = m.local; shield.strict = m.strict;
     if (m.local && !shield.makers.size) {
@@ -100,11 +103,13 @@ app.onMessage.addListener(m => {
     // A list that is off takes no memory. It is read again when it is needed.
     for (const w of wanted) if (!w.on || !m.on) shelf.delete(w.id);
     await Promise.all(wanted.filter(w => w.on && m.on).map(load));
+    if (!connected) return;
     use(); ready = true; tell({ type: "ready", generation: m.generation });
     // A list that someone removed leaves nothing behind.
     for (const id of [...shelf.keys()]) if (!wanted.some(w => w.id === id)) { shelf.delete(id); await browser.storage.local.remove("list:" + id); }
   });
   if (m.type === "refresh") queue(async () => {
+    if (!connected) return;
     for (const w of wanted) if (w.on && shield.on && (m.now === true || m.now === w.id || due(w))) await refresh(w);
     use();
   });

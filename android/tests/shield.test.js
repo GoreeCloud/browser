@@ -77,10 +77,10 @@ test("the lists inside are whole, in order, and stop the best known names", () =
   for (const h of [...Lists.keep, "code.jquery.com", "cdnjs.cloudflare.com", "fonts.googleapis.com", "www.paypal.com"]) assert.ok(!Lists.names(lists, h), h);
 });
 
-test("engine requests wait for acknowledged startup rules, including after a failed load", async () => {
+test("engine requests require startup rules and a live native connection", async () => {
   const vm = require("node:vm"), messages = [];
-  let request, receive, finish, fail;
-  const app = { postMessage: m => messages.push(m), onMessage: { addListener: fn => { receive = fn; } } };
+  let request, receive, finish, fail, disconnect;
+  const app = { postMessage: m => messages.push(m), onMessage: { addListener: fn => { receive = fn; } }, onDisconnect: { addListener: fn => { disconnect = fn; } } };
   const mine = "moz-extension://fixture/";
   vm.runInNewContext(fs.readFileSync(path.join(inside, "background.js"), "utf8"), {
     Shield, Lists, Float64Array, Set, Map, Promise, URL,
@@ -109,4 +109,17 @@ test("engine requests wait for acknowledged startup rules, including after a fai
   assert.ok(messages.some(m => m.type === "ready" && m.generation === 2));
   assert.equal(request(page).cancel, undefined, "control page opens after acknowledgement");
   assert.equal(request(ad).cancel, true, "blocked address stays blocked");
+  assert.equal(request({ ...ad, url: "https://assets.test/control.js" }).cancel, undefined, "control asset is allowed before disconnect");
+  assert.equal(request({ ...page, incognito: true }).cancel, undefined, "private control page is allowed before disconnect");
+  assert.equal(typeof disconnect, "function", "native port lifetime is observed");
+  receive({ ...rules, generation: 3, lists: [{ id: "pending", on: true, inside: true }] }); await flush();
+  disconnect();
+  assert.equal(request(page).cancel, true, "formerly allowed main page denied after disconnect");
+  assert.equal(request({ ...ad, url: "https://assets.test/control.js" }).cancel, true, "formerly allowed asset denied after disconnect");
+  assert.equal(request({ ...page, incognito: true }).cancel, true, "private page denied after disconnect");
+  finish({ arrayBuffer: async () => made(sample).buffer }); await flush();
+  assert.equal(request(page).cancel, true, "late rules completion cannot reopen a disconnected component");
+  receive({ ...rules, generation: 4 }); await flush();
+  assert.equal(request(page).cancel, true, "queued rules cannot revive a disconnected component");
+  assert.ok(!messages.some(m => m.type === "ready" && m.generation >= 3));
 });
