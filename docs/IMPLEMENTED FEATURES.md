@@ -28,7 +28,7 @@ A feature is listed here only when a test drives it in the real app.
 | Ad blocker | Both lists are bundled; ordinary startup and restart fixtures passed. A page asks for a script that a list names: it never arrives, the page and the week count it, and its name is shown. Private tabs are protected and not counted. The lists are compared with their makers', survive a restart, and damaged ones are refused |
 | Lists of your own | One is added by its address, read, used and removed again |
 | Sites left out | One tap from the page turns protection off there, and it can be turned on again |
-| Protection that comes back (qualification pending) | Run 52208746121 stopped the child processes and blocked the later test ad, but missed the transient disconnected state. The revised proof requires actual process termination and a new connection acknowledging rules; it has not yet passed hosted verification. Coverage during recovery still requires separate negative tests. |
+| Protection that comes back | Hosted run 52406985045 passed the revised process-termination and acknowledged-new-connection screen proof at d959b826. Continuous protection during recovery and the new startup denial/retry path are not yet runtime-qualified. |
 | Clean links | The tracking parts are gone before the page sees the address. The same test cases run in the app and inside the engine |
 | GoreeCloud Labs | Shows that something is new, starts with everything off, and turns all of it off in one step |
 | Local copies, in Labs | With the internet turned off, a page still gets jQuery from the phone, also when the page checks its fingerprint. Every kept part is compared with its own fingerprint |
@@ -48,6 +48,6 @@ A feature is listed here only when a test drives it in the real app.
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.6 |
+| Internal document revision | rev.7 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-28T23:18:19+00:00 |
+| Last edited | 2026-12-30T04:52:34+00:00 |

@@ -76,3 +76,37 @@ test("the lists inside are whole, in order, and stop the best known names", () =
   for (const h of ["ad.doubleclick.net", "www.google-analytics.com", "pagead2.googlesyndication.com"]) assert.ok(Lists.names(lists, h), h);
   for (const h of [...Lists.keep, "code.jquery.com", "cdnjs.cloudflare.com", "fonts.googleapis.com", "www.paypal.com"]) assert.ok(!Lists.names(lists, h), h);
 });
+
+test("engine requests wait for acknowledged startup rules, including after a failed load", async () => {
+  const vm = require("node:vm"), messages = [];
+  let request, receive, finish, fail;
+  const app = { postMessage: m => messages.push(m), onMessage: { addListener: fn => { receive = fn; } } };
+  const mine = "moz-extension://fixture/";
+  vm.runInNewContext(fs.readFileSync(path.join(inside, "background.js"), "utf8"), {
+    Shield, Lists, Float64Array, Set, Map, Promise, URL,
+    browser: {
+      runtime: { getURL: () => mine, connectNative: () => app },
+      webRequest: { onBeforeRequest: { addListener: fn => { request = fn; } } },
+      storage: { local: { get: async () => ({}), remove: async () => {} } }
+    },
+    fetch: () => new Promise((resolve, reject) => { finish = resolve; fail = reject; }),
+    setTimeout: () => 1
+  });
+  const page = { type: "main_frame", method: "GET", url: "https://site.test/" };
+  const ad = { type: "script", method: "GET", url: "https://plain.test/a.js", documentUrl: page.url };
+  const rules = { type: "rules", generation: 1, on: true, off: [], lists: [{ id: "fixture", on: true, inside: true }] };
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  assert.equal(request(page).cancel, true, "no first-page request before rules");
+  assert.equal(request(ad).cancel, true, "no subresource before rules");
+  assert.equal(request({ ...ad, originUrl: mine }).cancel, undefined, "engine-owned list fetch remains possible");
+  receive(rules); await flush();
+  assert.equal(request(page).cancel, true, "pending list load");
+  fail(new Error("fixture failure")); await flush();
+  assert.equal(request(page).cancel, true, "failed list load never opens the gate");
+  assert.ok(!messages.some(m => m.type === "ready"));
+  receive({ ...rules, generation: 2 }); await flush();
+  finish({ arrayBuffer: async () => made(sample).buffer }); await flush();
+  assert.ok(messages.some(m => m.type === "ready" && m.generation === 2));
+  assert.equal(request(page).cancel, undefined, "control page opens after acknowledgement");
+  assert.equal(request(ad).cancel, true, "blocked address stays blocked");
+});

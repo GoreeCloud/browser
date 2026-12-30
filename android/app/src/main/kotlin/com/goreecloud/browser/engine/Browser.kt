@@ -242,6 +242,7 @@ class Browser private constructor(val context: Context) {
     }
 
     fun reload() {
+        if (protection.startupFailed) protection.retryStartup()
         val tab = current ?: return
         tab.problem = null
         tab.session?.takeIf { tab.placed }?.let { if (it.isOpen) it.reload() } ?: wake(tab)

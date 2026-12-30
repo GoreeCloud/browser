@@ -104,9 +104,9 @@ internal fun ProtectionPage(way: Way) {
     val week = p.week()
     var fixing by remember { mutableStateOf(false) }
     val all = s.blockTrackers && s.cleanOpen && s.cleanShare && s.skipBetween
-    Scenic("Protection", { way.to(Screen.Settings) }, if (all) "All quiet. Everything is on." else if (s.blockTrackers) "On. Some parts are off." else "Ads and trackers can load.", 162.dp,
+    Scenic("Protection", { way.to(Screen.Settings) }, if (!p.up) "Protection is not ready." else if (all) "All quiet. Everything is on." else if (s.blockTrackers) "On. Some parts are off." else "Ads and trackers can load.", 162.dp,
         "M-10 494C100 486 220 498 400 490", listOf(Pine(352f, 428f, 1f)), art = { drawPath(fence, Color(0xFFF3F8FF)); drawLine(Color(0xFFF3F8FF), Offset(-10f, 452f), Offset(400f, 452f), 5f) }) {
-        Opens("shield", Tone.Blue, "Ads and trackers", if (!s.blockTrackers) "Off" else if (week.stopped == 0) "On every website" else "${number(week.stopped)} stopped this week") { way.to(Screen.Ads) }
+        Opens("shield", Tone.Blue, "Ads and trackers", if (!s.blockTrackers) "Off" else if (!p.up) "Getting ready" else if (week.stopped == 0) "On every website" else "${number(week.stopped)} stopped this week") { way.to(Screen.Ads) }
         Inset()
         Opens("cut", Tone.Gold, "Clean links", if (!s.cleanOpen && !s.cleanShare && !s.skipBetween) "Off" else if (week.cleaned == 0) "Links lose what follows you" else "${times(week.cleaned, "link")} cleaned this week") { way.to(Screen.Links) }
         if (s.localSince > 0) { Inset(); Opens("layers", Tone.Sky, "Local copies", "Trying it out, from GoreeCloud Labs") { way.local = Screen.Protection; way.to(Screen.Local) } }

@@ -255,7 +255,7 @@ private fun PageArea(way: Way, tab: Tab?) {
                     if (gone == 0f || gone == 1f) view.post { placed(view) }
                 }
             }
-            tab.problem?.let { ProblemPage(way, tab, it) }
+            (if (b.protection.startupFailed) com.goreecloud.browser.engine.Problem.protection else tab.problem)?.let { ProblemPage(way, tab, it) }
             if (tab.returned && tab.problem == null) OnlineAgain(tab)
         } else if (tab?.private == true) PrivatePage() else GoreeBehindGlass(Modifier.fillMaxSize()) { if (way.home) HomePage(way) else NewTabPage(way) }
 

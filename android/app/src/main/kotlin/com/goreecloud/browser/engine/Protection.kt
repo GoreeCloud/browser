@@ -30,7 +30,7 @@ class Protection(private val browser: Browser) {
     val states = mutableStateMapOf<String, State>()
     var tally by mutableStateOf(browser.shelf.text(TALLY)?.let { runCatching { Tally.read(it) }.getOrNull() } ?: Tally())
         internal set
-    /** Whether the part inside the engine answers. */
+    /** Whether the current connection has acknowledged its rules. */
     var up by mutableStateOf(false)
         private set
 
@@ -43,32 +43,54 @@ class Protection(private val browser: Browser) {
     internal var readyConnection = 0L
         private set
     private var begun: (() -> Unit)? = null
+    private var attempt = 0L
+    private var rulesSent = 0L
+    var startupFailed by mutableStateOf(false)
+        private set
+    private val deadline = Runnable { if (begun != null) { startupFailed = true; mark("not ready") } }
     /** Sites from private tabs are left out for now only, and never written down. */
     private val passing = HashSet<String>()
 
-    /**
-     * [then] runs when the first lists are in place, so no page opens before it is protected. The engine itself needs a
-     * moment to start, and no page can open before that. From then on the lists have three seconds.
-     */
+    /** Only acknowledged rules release pending pages. Timeouts and failures leave them pending. */
     fun start(then: () -> Unit) {
         begun = then
-        main.postDelayed(::go, 12_000)
+        retryStartup()
+    }
+    fun retryStartup() {
+        if (begun == null) return
+        startupFailed = false
+        main.removeCallbacks(deadline)
+        main.postDelayed(deadline, 12_000)
+        val current = ++attempt
+        fun failed() { if (current == attempt && begun != null) startupFailed = true }
+        if (port != null) { tell(); return }
+        if (extension != null) { again(); return }
         val controller = browser.runtime.webExtensionController
         controller.ensureBuiltIn(PART, PART_ID).accept({ found ->
-            mark("found"); main.postDelayed(::go, 3_000)
-            if (found == null) go()
-            else if (found.metaData.allowedInPrivateBrowsing) connect(found)
-            else controller.setAllowedInPrivateBrowsing(found, true).accept({ connect(it ?: found) }, { connect(found) })
-        }, { go() })
+            if (current == attempt && begun != null) {
+                mark("found")
+                if (found == null) failed()
+                else if (found.metaData.allowedInPrivateBrowsing) connect(found)
+                else controller.setAllowedInPrivateBrowsing(found, true).accept({ allowed ->
+                    if (current == attempt && begun != null) {
+                        if (allowed?.metaData?.allowedInPrivateBrowsing == true) connect(allowed) else failed()
+                    }
+                }, { failed() })
+            }
+        }, { failed() })
     }
-    private fun go() { begun?.also { begun = null; it() } }
+    private fun go() {
+        main.removeCallbacks(deadline)
+        startupFailed = false
+        begun?.also { begun = null; it() }
+    }
     private fun mark(what: String) { if (com.goreecloud.browser.BuildConfig.DEBUG || begun != null) android.util.Log.i("Browser", "Protection $what after ${android.os.SystemClock.elapsedRealtime() - browser.created} ms") }
 
     private fun connect(found: WebExtension) {
         extension = found
         found.setMessageDelegate(object : WebExtension.MessageDelegate {
             override fun onConnect(port: WebExtension.Port) {
-                this@Protection.port = port; connection++; up = true; mark("connected")
+                this@Protection.port = port; connection++; up = false; mark("connected")
                 port.setDelegate(object : WebExtension.PortDelegate {
                     override fun onPortMessage(message: Any, port: WebExtension.Port) {
                         if (this@Protection.port === port) (message as? JSONObject)?.let(::heard)
@@ -82,7 +104,7 @@ class Protection(private val browser: Browser) {
     /** The phone may end the engine's extension process to win back memory. It is started again at once. */
     private fun again() {
         val part = extension ?: return
-        if (up) return
+        if (port != null) return
         val c = browser.runtime.webExtensionController
         c.enableExtensionProcessSpawning()
         c.disable(part, WebExtensionController.EnableSource.APP).accept({ c.enable(part, WebExtensionController.EnableSource.APP).accept({ it?.let(::connect) }, { }) }, { })
@@ -124,7 +146,7 @@ class Protection(private val browser: Browser) {
     fun mind(tab: Tab, url: String = tab.url) { tab.session?.settings?.useTrackingProtection = !isFree(url) }
 
     /** Tells the part inside the engine what someone chose. */
-    fun tell() = send(JSONObject().put("type", "rules").put("on", settings.blockTrackers)
+    fun tell() = send(JSONObject().put("type", "rules").put("generation", ++rulesSent).put("on", settings.blockTrackers)
         .put("lists", JSONArray(lists.map { JSONObject().put("id", it.id).put("url", it.url).put("on", on(it)).put("inside", it.inside) }))
         .put("off", JSONArray(free.map { it.first } + passing)).put("clean", settings.cleanOpen).put("skip", settings.skipBetween)
         .put("local", settings.localSince > 0).put("strict", settings.localStrict))
@@ -151,7 +173,9 @@ class Protection(private val browser: Browser) {
 
     private fun heard(message: JSONObject) {
         when (message.optString("type")) {
-            "ready" -> { readyConnection = connection; mark("ready"); go(); refresh() }
+            "ready" -> if (message.optLong("generation", -1L) == rulesSent) {
+                readyConnection = connection; up = true; mark("ready"); go(); refresh()
+            }
             "lists" -> message.getJSONArray("lists").objects().forEach { states[it.getString("id")] = State(it.getInt("count"), it.getLong("checked"), it.optString("problem")) }
             "counted" -> count(Tally.Day(cleaned = message.optInt("clean"), kept = message.optInt("kept")))
             "stopped" -> {

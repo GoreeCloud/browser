@@ -3,7 +3,7 @@ const DAY = 24 * 60 * 60 * 1000, MOST = 24 * 1024 * 1024;
 const everything = { urls: ["<all_urls>"] }, mine = browser.runtime.getURL("");
 const shield = new Shield();
 const shelf = new Map(); // list id -> { list, count, tag, checked, changed, problem, tried }
-let wanted = [];
+let wanted = [], ready = false;
 const app = browser.runtime.connectNative("shield");
 const tell = message => { try { app.postMessage(message); } catch { /* Browser is leaving */ } };
 
@@ -22,6 +22,8 @@ function later() {
 browser.webRequest.onBeforeRequest.addListener(d => {
   // Browser's own requests, such as fetching a list, belong to no page.
   if ((d.originUrl || "").startsWith(mine)) return {};
+  // Do not let a website run ahead of the first acknowledged rules, including after an engine process restart.
+  if (!ready && Shield.host(d.url)) return { cancel: true };
   const v = shield.verdict(d);
   if (!v) return {};
   if (v.stop) {
@@ -98,7 +100,7 @@ app.onMessage.addListener(m => {
     // A list that is off takes no memory. It is read again when it is needed.
     for (const w of wanted) if (!w.on || !m.on) shelf.delete(w.id);
     await Promise.all(wanted.filter(w => w.on && m.on).map(load));
-    use(); tell({ type: "ready" });
+    use(); ready = true; tell({ type: "ready", generation: m.generation });
     // A list that someone removed leaves nothing behind.
     for (const id of [...shelf.keys()]) if (!wanted.some(w => w.id === id)) { shelf.delete(id); await browser.storage.local.remove("list:" + id); }
   });
