@@ -2,10 +2,15 @@
 
 ## Unreleased
 
+**2026-12-30 — Android Space assignments**
+
+- Each attempt to assign a tab to a Space has its own ID. A delayed reply for an old session can no longer authorize its replacement. Losing the Spaces connection cancels pending assignments and leaves the tab available for a manual retry.
+- Hosted run 52733484091 tested the preceding revision a50f49f9. All six jobs passed, including 100 sudden stops with no lost tab, typed text or scroll position. The new assignment checks still need Android runtime testing.
+
 **2026-12-30: Filtering connection lifetime (development, not released)**
 
 - The filtering component closes its request gate on native port loss and cannot be reopened by pending or stale rules. A regression failed before the fix and passed afterward, including ordinary/private requests and late rule completion. Continuous interruption protection outside the retained component is still unverified.
-- Previous exact revisions 07d432e4 and 38454f30 passed hosted runs 52682406124 and 52683896237 respectively. The latter passed 243/243 Android screen checks and 30/30 engine checks, including the ten negative-startup and retry checks. The optional 100-stop job was skipped. The new disconnect patch requires its own hosted proof and no phone update is claimed.
+- Previous exact revisions 07d432e4 and 38454f30 passed hosted runs 52682406124 and 52683896237 respectively. The latter passed 243/243 Android screen checks and 30/30 engine checks, including the ten negative-startup and retry checks. The optional 100-stop job was skipped. See the later run above for the disconnect patch.
 
 **2026-12-29: Android protection hardening (development, not released)**
 
@@ -63,6 +68,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.10 |
+| Internal document revision | rev.11 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-30T10:41:46+00:00 |
+| Last edited | 2026-12-31T02:47:48+00:00 |

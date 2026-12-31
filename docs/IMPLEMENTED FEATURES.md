@@ -28,7 +28,7 @@ A feature is listed here only when a test drives it in the real app.
 | Ad blocker | Both lists are bundled; ordinary startup and restart fixtures passed. A page asks for a script that a list names: it never arrives, the page and the week count it, and its name is shown. Private tabs are protected and not counted. The lists are compared with their makers', survive a restart, and damaged ones are refused |
 | Lists of your own | One is added by its address, read, used and removed again |
 | Sites left out | One tap from the page turns protection off there, and it can be turned on again |
-| Protection that comes back | Hosted run 52683896237 passed 243/243 screen checks (all ten withheld-rules startup/retry checks) and 30/30 engine checks at 38454f30. Native port loss now closes the retained component gate in the simulated-engine regression; late rules cannot reopen it. Runtime proof for this new patch, native session readiness coordination and continuous interruption coverage remain outstanding. |
+| Protection that comes back | Hosted run 52683896237 passed 243/243 screen checks (all ten withheld-rules startup/retry checks) and 30/30 engine checks at 38454f30. Native port loss now closes the retained component gate in the simulated-engine regression; late rules cannot reopen it. Run 52733484091 at a50f49f9 repeated all 243 screen and 30 engine checks and passed the 100-stop test. These tests do not establish continuous network protection during a live disconnect. |
 | Clean links | The tracking parts are gone before the page sees the address. The same test cases run in the app and inside the engine |
 | GoreeCloud Labs | Shows that something is new, starts with everything off, and turns all of it off in one step |
 | Local copies, in Labs | With the internet turned off, a page still gets jQuery from the phone, also when the page checks its fingerprint. Every kept part is compared with its own fingerprint |
@@ -48,6 +48,6 @@ A feature is listed here only when a test drives it in the real app.
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.8 |
+| Internal document revision | rev.9 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-30T10:41:46+00:00 |
+| Last edited | 2026-12-31T02:47:48+00:00 |

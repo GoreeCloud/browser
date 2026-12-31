@@ -105,7 +105,9 @@ class Browser private constructor(val context: Context) {
 
     private val main = Handler(Looper.getMainLooper())
     private val waiting = mutableListOf<() -> Unit>()
-    private val placing = mutableMapOf<String, () -> Unit>()
+    private val placing = SpaceBindings<WebExtension.Port> {
+        protection.readyConnection.takeIf { protection.up }
+    }
     private var bindPage: String? = null
     private val once = context.getSharedPreferences("once", Context.MODE_PRIVATE)
     private var rough = false
@@ -229,7 +231,7 @@ class Browser private constructor(val context: Context) {
         saveMoments()
         for (tab in gone) {
             asks.filter { it.tab === tab }.forEach { asks.remove(it); it.refuse() }
-            placing.remove(tab.id)
+            placing.cancel(tab.id)
             tab.session?.close(); tab.session = null
             if (!tab.private) shelf.remove("t-${tab.id}")
         }
@@ -281,7 +283,20 @@ class Browser private constructor(val context: Context) {
         val place = {
             if (tab.session !== session) Unit
             else if (!guarded) load()
-            else { placing[tab.id] = load; session.loadUri("$bindPage#${tab.space}/${tab.id}") }
+            else {
+                val key = placing.request(tab.id) { accepted ->
+                    if (tab.session === session) {
+                        if (accepted && ready) load()
+                        else {
+                            tab.session = null
+                            tab.loading = false
+                            tab.problem = Problem.protection
+                            session.close()
+                        }
+                    }
+                }
+                session.loadUri("$bindPage#${tab.space}/$key")
+            }
         }
         if (ready) place() else waiting.add(place)
     }
@@ -355,6 +370,8 @@ class Browser private constructor(val context: Context) {
             override fun onKill(session: GeckoSession) = gone(null)
             override fun onCrash(session: GeckoSession) = gone(Problem.stopped)
             private fun gone(problem: Problem?) {
+                if (tab.session !== session) return
+                placing.cancel(tab.id)
                 asks.filter { it.tab === tab }.forEach { asks.remove(it) }
                 session.close()
                 tab.session = null; tab.placed = false; tab.loading = false; tab.problem = problem
@@ -676,19 +693,29 @@ class Browser private constructor(val context: Context) {
         bindPage = extension.metaData.baseUrl + "bind.html"
         extension.setMessageDelegate(object : WebExtension.MessageDelegate {
             override fun onConnect(port: WebExtension.Port) {
+                ready = false
+                held = false
+                placing.replace(port)
                 port.setDelegate(object : WebExtension.PortDelegate {
-                    override fun onPortMessage(message: Any, port: WebExtension.Port) = heard(message as JSONObject)
-                    override fun onDisconnect(port: WebExtension.Port) { ready = false }
+                    override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                        if (placing.owns(port) && message is JSONObject) heard(port, message)
+                    }
+                    override fun onDisconnect(port: WebExtension.Port) {
+                        if (!placing.owns(port)) return
+                        ready = false
+                        held = false
+                        placing.replace(null)
+                    }
                 })
                 port.postMessage(JSONObject().put("type", "spaces").put("spaces", options.spaces))
             }
         }, "browser")
     }
 
-    private fun heard(message: JSONObject) {
-        when (message.getString("type")) {
+    private fun heard(port: WebExtension.Port, message: JSONObject) {
+        when (message.optString("type")) {
             "ready" -> begin()
-            "bound" -> placing.remove(message.getString("key"))?.let { if (message.getBoolean("ok")) it() }
+            "bound" -> placing.answer(port, message.optString("key"), message.opt("ok") == true)
         }
     }
 
