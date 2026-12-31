@@ -39,6 +39,10 @@ def lib():
 PINNED = """<!doctype html><meta name=viewport content='width=device-width'><title>Pinned</title><body style='margin:0;font:20px sans-serif'><p style='margin:0;background:#fc6'>First line of the page</p>
 <div style='position:fixed;bottom:0;left:0;right:0;background:#c9f;height:40px'>Pinned to the bottom</div>""" + "".join(f"<p>Line {i}</p>" for i in range(1, 80)) + "<p style='background:#3fd'>Last line of the page</p><p style='height:60px'>"
 SIZE, slow = 6_000_000, {"wait": .05, "page": 0}
+resume_waiting = threading.Event()
+resume_release = threading.Event()
+resume_release.set()
+resume_sent = threading.Event()
 probe_requests = {}
 probe_lock = threading.Lock()
 
@@ -90,11 +94,18 @@ class Site(http.server.BaseHTTPRequestHandler):
             self.end_headers(); self.wfile.write(data); return
         if self.path == "/file.bin":
             start = int((re.search(r"bytes=(\d+)-", self.headers.get("Range", "")) or [0, 0])[1])
+            held = not resume_release.is_set()
+            if held:
+                resume_waiting.set()
+                if not resume_release.wait(30):
+                    self.send_error(504)
+                    return
             self.send_response(206 if start else 200)
             for k, v in {"Content-Type": "application/octet-stream", "Content-Length": SIZE - start, "ETag": '"one"', "Accept-Ranges": "bytes",
                          "Content-Disposition": 'attachment; filename="Cedar map.bin"', **({"Content-Range": f"bytes {start}-{SIZE - 1}/{SIZE}"} if start else {})}.items():
                 self.send_header(k, str(v))
             self.end_headers()
+            if held: resume_sent.set()
             try:
                 while start < SIZE:
                     n = min(100_000, SIZE - start)
@@ -310,10 +321,28 @@ def downloads():
     check("It shows how far it is", seen("%")); tap("Pause", exact=True)
     paused = until(lambda: (d := control("status")["downloads"][0])["state"] == "Paused" and d, 8); time.sleep(2)
     check("Pause stops it", paused and control("status")["downloads"][0]["done"] - paused["done"] < 400_000, paused)
+    # Hold the response headers until the user has paused the new attempt.
+    resume_waiting.clear()
+    resume_sent.clear()
+    resume_release.clear()
+    try:
+        tap("Resume", exact=True)
+        if not resume_waiting.wait(15):
+            raise RuntimeError("The resume request never reached the fixture")
+        tap("Pause", exact=True)
+        frozen = until(lambda: (d := control("status")["downloads"][0])["state"] == "Paused" and d, 8)
+        check("Pause takes effect while the resume response is pending", frozen)
+    finally:
+        resume_release.set()
+    check("The fixture sent the delayed response", resume_sent.wait(10))
+    time.sleep(2)
+    after = control("status")["downloads"][0]
+    check("A late response cannot restart a paused download",
+          frozen and after["state"] == "Paused" and after["done"] == frozen["done"], after)
     slow["wait"] = .01; tap("Resume", exact=True)
     check("Resume finishes it", until(lambda: control("status")["downloads"][0]["state"] == "Done", 40), control("status")["downloads"])
     saved = subprocess.run(["adb", "-s", args.serial, "exec-out", "cat '/sdcard/Download/Cedar map.bin'"], capture_output=True).stdout
-    check("The saved file is complete and right", len(saved) == SIZE and all(saved[i] == i % 251 for i in range(0, SIZE, 997)), len(saved))
+    check("The saved file is complete and right", saved == (bytes(range(251)) * (SIZE // 251 + 1))[:SIZE], len(saved))
     back()
 
 

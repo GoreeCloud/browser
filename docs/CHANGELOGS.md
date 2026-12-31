@@ -2,10 +2,15 @@
 
 ## Unreleased
 
+**2026-12-31 — Android download retries**
+
+- Pausing or removing a pending download invalidates its resume attempt. Late responses are closed and stale errors cannot stop a newer attempt. A retry waits until the previous writer reports its final byte count.
+- The emulator test holds response headers until a second pause, then checks the paused byte count and compares every byte after the final resume. Android results for this change are pending.
+
 **2026-12-30 — Android navigation during a filtering interruption**
 
 - Browser checks both filtering and routing readiness when starting navigation or resuming a download. Only initial startup may queue pages. After an observed disconnect, a new address waits for a manual retry. An interrupted address entered over a loaded page opens in a separate tab in the same Space and privacy mode, keeping the original page intact.
-- The emulator test withholds replacement rules during the existing helper interruption. It counts requests for two pages and their assets, checks for automatic replay and retries both pages explicitly. Runtime results are pending.
+- The emulator test withholds replacement rules during the existing helper interruption. It counts requests for two pages and their assets, checks for automatic replay and retries both pages explicitly. Run 52890204084 passed all ten interruption checks on 464f1758.
 
 **2026-12-30 — Android Space assignments**
 
@@ -73,6 +78,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.12 |
+| Internal document revision | rev.13 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T02:57:04+00:00 |
+| Last edited | 2026-12-31T12:52:13+00:00 |

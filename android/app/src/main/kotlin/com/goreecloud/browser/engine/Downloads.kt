@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.goreecloud.browser.core.DownloadAttempts
 import com.goreecloud.browser.core.FileNames
 import com.goreecloud.browser.core.objects
 import org.json.JSONArray
@@ -32,6 +33,7 @@ class Download(val id: String, val name: String, val url: String, val type: Stri
     var file: Uri? = null
     var mark: String? = null
     val risky = FileNames.isRisky(name)
+    internal val attempts = DownloadAttempts()
     @Volatile var stop = false
     val secondsLeft get() = if (perSecond > 0 && total > done) (total - done) / perSecond else -1
 }
@@ -73,32 +75,54 @@ class Downloads(private val browser: Browser) {
         })
     }
 
-    fun pause(d: Download) { d.stop = true; d.state = Download.Is.Paused; save() }
+    fun pause(d: Download) {
+        if (d.state != Download.Is.Running || d !in list) return
+        d.attempts.cancel()
+        d.stop = true
+        d.state = Download.Is.Paused
+        save()
+    }
 
     fun resume(d: Download) {
         val connection = browser.connection ?: return
-        if (d.state == Download.Is.Running || !d.url.startsWith("http")) return
+        if (d !in list || d.state !in setOf(Download.Is.Paused, Download.Is.Stopped) || !d.url.startsWith("http")) return
         d.state = Download.Is.Running
+        d.attempts.request(connection)?.let { fetch(d, it) }
+    }
+
+    private fun fetch(d: Download, attempt: DownloadAttempts.Attempt) {
+        if (browser.connection != attempt.connection) {
+            d.attempts.cancel()
+            d.state = Download.Is.Stopped
+            save()
+            return
+        }
         val request = WebRequest.Builder(d.url).apply {
             if (d.done > 0 && d.file != null) { header("Range", "bytes=${d.done}-"); d.mark?.let { header("If-Range", it) } }
         }.build()
         GeckoWebExecutor(browser.runtime).fetch(request, if (d.private) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE).accept({ r ->
             val body = r?.body
+            if (!d.attempts.claim(attempt)) {
+                workers.execute { runCatching { body?.close() } }
+                return@accept
+            }
             // 206 means the site carries on where it stopped. Anything else starts again from nothing.
-            if (browser.connection != connection || r == null || body == null || r.statusCode !in 200..299) {
+            if (browser.connection != attempt.connection || r == null || body == null || r.statusCode !in 200..299) {
                 workers.execute { runCatching { body?.close() } }
                 d.state = Download.Is.Stopped
                 save()
             }
             else run(d, body, fresh = r.statusCode != 206)
-        }, { d.state = Download.Is.Stopped; save() })
+        }, { if (d.attempts.claim(attempt)) { d.state = Download.Is.Stopped; save() } })
     }
 
     private fun run(d: Download, body: InputStream, fresh: Boolean) {
+        d.attempts.startWriter()
         d.stop = false; d.state = Download.Is.Running
         if (fresh) d.done = 0
         save()
         workers.execute {
+            var count = d.done
             val finished = runCatching {
                 val resolver = context.contentResolver
                 val uri = d.file ?: resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
@@ -107,14 +131,13 @@ class Downloads(private val browser: Browser) {
                     put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 })!!.also { d.file = it }
-                var count = d.done
                 requireNotNull(resolver.openOutputStream(uri, if (fresh) "wt" else "wa")).use { out ->
                     body.use { input ->
                         val part = ByteArray(64 * 1024)
                         var from = System.nanoTime(); var since = count
                         while (!d.stop) {
                             val n = input.read(part)
-                            if (n < 0) break
+                            if (n < 0 || d.stop) break
                             out.write(part, 0, n); count += n
                             val now = System.nanoTime()
                             if (now - from > 500_000_000) {
@@ -126,17 +149,21 @@ class Downloads(private val browser: Browser) {
                     }
                 }
                 val end = count
-                main.post { d.done = end }
                 if (d.stop) return@runCatching false
                 check(d.total < 0 || end >= d.total) { "Cut short" }
                 resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
                 true
             }
             main.post {
-                if (finished.getOrNull() == true) { d.total = d.done; d.state = Download.Is.Done }
+                val complete = finished.getOrNull() == true
+                val retry = d.attempts.finishWriter(complete)
+                if (d !in list) return@post
+                d.done = count
+                if (complete) { d.total = d.done; d.state = Download.Is.Done }
                 else if (!d.stop) d.state = Download.Is.Stopped
                 d.perSecond = 0
                 save()
+                if (retry != null) fetch(d, retry)
             }
         }
     }
@@ -150,6 +177,7 @@ class Downloads(private val browser: Browser) {
 
     /** Takes it off the list. The file itself goes only when [file] is true. */
     fun remove(d: Download, file: Boolean) {
+        d.attempts.cancel()
         d.stop = true; list.remove(d); save()
         if (file || d.state != Download.Is.Done) d.file?.let { uri -> workers.execute { runCatching { context.contentResolver.delete(uri, null, null) } } }
     }

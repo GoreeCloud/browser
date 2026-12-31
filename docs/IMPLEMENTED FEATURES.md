@@ -41,7 +41,9 @@ A feature is listed here only when a test drives it in the real app.
 
 **Development checks**
 
-Three native unit tests exercise startup ordering, filtering loss and replacement, and routing loss and replacement. The new emulator scenario in `android/tests/screens.py` requires regular and private navigation to remain idle until an explicit retry. Runtime verification is pending.
+Three native unit tests exercise startup ordering, filtering loss and replacement, and routing loss and replacement. Hosted run 52890204084 at 464f1758 passed 253 screen checks and 30 engine checks. During observed protection loss the regular and private probe pages and their assets stayed idle through reconnect and selection. Explicit retry loaded both pages and assets. Active streams and worker traffic remain unverified.
+
+Five download unit tests cover cancellation, stale callbacks, retry ordering, cancellation while waiting and successful completion. The delayed-response Android test still needs hosted verification.
 
 **Not there yet**
 
@@ -52,6 +54,6 @@ Three native unit tests exercise startup ordering, filtering loss and replacemen
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.10 |
+| Internal document revision | rev.11 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T02:57:04+00:00 |
+| Last edited | 2026-12-31T12:52:13+00:00 |
