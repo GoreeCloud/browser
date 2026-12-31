@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.goreecloud.browser.core.DownloadAttempts
 import com.goreecloud.browser.core.DownloadStream
+import com.goreecloud.browser.core.DownloadRange
 import com.goreecloud.browser.core.FileNames
 import com.goreecloud.browser.core.objects
 import org.json.JSONArray
@@ -69,11 +70,12 @@ class Downloads(private val browser: Browser) {
         if (connection == null) { workers.execute { runCatching { body.close() } }; return }
         val type = header(response, "content-type")
         val name = FileNames.from(header(response, "content-disposition"), response.uri, type)
-        val size = header(response, "content-length")?.toLongOrNull() ?: -1
+        val identity = header(response, "content-encoding")?.equals("identity", true) != false
+        val size = if (identity) header(response, "content-length")?.toLongOrNull() ?: -1 else -1L
         browser.ask(Ask.Save(tab, name, size, com.goreecloud.browser.core.Pages.site(tab.url.ifEmpty { response.uri }), FileNames.isRisky(name)) { yes ->
             if (!yes || browser.connection != connection) { workers.execute { runCatching { body.close() } }; return@Save }
             val d = Download(UUID.randomUUID().toString(), name, response.uri, type, tab.private, System.currentTimeMillis())
-            d.total = size; d.mark = header(response, "etag")?.takeUnless { it.startsWith("W/") }
+            d.total = size; d.mark = if (identity) DownloadRange.strong(header(response, "etag")) else null
             list.add(0, d)
             run(d, body, fresh = true)
         })
@@ -121,8 +123,13 @@ class Downloads(private val browser: Browser) {
             save()
             return
         }
+        val validator = DownloadRange.strong(d.mark)
+        val offset = if (validator != null && d.file != null && d.done > 0) d.done else 0L
         val request = WebRequest.Builder(d.url).apply {
-            if (d.done > 0 && d.file != null) { header("Range", "bytes=${d.done}-"); d.mark?.let { header("If-Range", it) } }
+            if (offset > 0 && validator != null) {
+                header("Range", "bytes=$offset-")
+                header("If-Range", validator)
+            }
         }.build()
         GeckoWebExecutor(browser.runtime).fetch(request, if (d.private) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE).accept({ r ->
             val body = r?.body
@@ -130,13 +137,19 @@ class Downloads(private val browser: Browser) {
                 workers.execute { runCatching { body?.close() } }
                 return@accept
             }
-            // 206 means the site carries on where it stopped. Anything else starts again from nothing.
-            if (browser.connection != attempt.connection || r == null || body == null || r.statusCode !in 200..299) {
+            val plan = r?.let {
+                DownloadRange.response(offset, d.total, validator, it.statusCode, header(it, "content-range"),
+                    header(it, "content-length"), header(it, "etag"), header(it, "content-encoding"))
+            }
+            if (browser.connection != attempt.connection || body == null || plan == null) {
                 workers.execute { runCatching { body?.close() } }
                 d.state = Download.Is.Stopped
                 save()
+            } else {
+                d.total = plan.total
+                d.mark = plan.tag
+                run(d, body, fresh = plan.offset == 0L)
             }
-            else run(d, body, fresh = r.statusCode != 206)
         }, { if (d.attempts.claim(attempt)) { d.state = Download.Is.Stopped; save() } })
     }
 
@@ -144,7 +157,7 @@ class Downloads(private val browser: Browser) {
         d.attempts.startWriter()
         d.stop = false; d.state = Download.Is.Running
         if (fresh) d.done = 0
-        val stream = DownloadStream(body, d.done)
+        val stream = DownloadStream(body, d.done, d.total)
         d.stream = stream
         save()
         workers.execute {
@@ -158,6 +171,10 @@ class Downloads(private val browser: Browser) {
                         put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
                         put(MediaStore.Downloads.IS_PENDING, 1)
                     })!!.also { d.file = it }
+                    if (!fresh) {
+                        val stored = resolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+                        check(stored == stream.count) { "Partial file size changed" }
+                    }
                     requireNotNull(resolver.openOutputStream(uri, if (fresh) "wt" else "wa")).use { out ->
                         var from = System.nanoTime()
                         var since = stream.count
@@ -173,7 +190,7 @@ class Downloads(private val browser: Browser) {
                         if (!complete) return@runCatching false
                     }
                     if (d.stop) return@runCatching false
-                    check(d.total < 0 || stream.count >= d.total) { "Cut short" }
+                    check(d.total < 0 || stream.count == d.total) { "Cut short" }
                     resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
                     true
                 }

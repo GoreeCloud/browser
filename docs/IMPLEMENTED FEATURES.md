@@ -41,6 +41,8 @@ A feature is listed here only when a test drives it in the real app.
 
 **Development checks**
 
+Five unit tests check range offsets, sizes, validators, full replacements and oversized bodies. A loopback test generated an incorrect partial response and then reconstructed the original 6,000,000 bytes with a correct response. The emulator still needs to confirm that the app preserves the saved offset on refusal and resumes correctly afterward.
+
 Four stream tests cover cancellation before reading, cancellation during a read, a blocked read released by close, and exact manual recovery of a partial file. The Android interruption scenario still needs emulator verification.
 
 Three native unit tests exercise startup ordering, filtering loss and replacement, and routing loss and replacement. Hosted run 52890204084 at 464f1758 passed 253 screen checks and 30 engine checks. During observed protection loss the regular and private probe pages and their assets stayed idle through reconnect and selection. Explicit retry loaded both pages and assets. Active streams and worker traffic remain unverified.
@@ -56,6 +58,6 @@ Five download unit tests cover cancellation, stale callbacks, retry ordering, ca
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.12 |
+| Internal document revision | rev.13 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T12:58:52+00:00 |
+| Last edited | 2026-12-31T13:12:19+00:00 |

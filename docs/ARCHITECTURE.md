@@ -72,6 +72,7 @@ Android: Kotlin + Jetpack Compose         Linux: Qt Quick 6.12 + C++
 - **Android:** the engine has one DNS setting. A proxy for each Space has to go through my extension host. Milestone 0 showed that this works without a leak, for web proxies and SOCKS, with a sign-in. Anything that cannot be placed in a Space is blocked.
 - **Android session assignment:** The bundled Spaces component echoes a fresh request ID for each assignment. Only the current port can answer. Browser consumes that reply once and checks the session and filtering readiness before restoring or loading the page. Losing the port fails pending requests. Already loaded pages and engine-owned traffic need separate interruption tests.
 - **Transfer interruption:** Both filtering and routing loss notify the download manager. A writer checks cancellation before and after each read. A separate executor requests closure so a blocked writer does not hold up the UI. Stream closure is idempotent. A write already in progress can finish. Closing the response body does not prove when the engine stops sending or receiving packets.
+- **Resume integrity:** For an identity-encoded download with a strong ETag, Browser sends Range and If-Range. Before appending it requires a single 206 tail starting at the saved offset, the same strong ETag, consistent known sizes and a matching local file length. It rejects partial replies with missing validators or unknown totals. A 200 response starts over. Encoded responses restart without reusing offsets. The writer checks known lengths before accepting completion. These checks do not authenticate the file contents. See [HTTP Semantics, sections 13.1.5 and 14.4](https://www.rfc-editor.org/rfc/rfc9110.html#section-14.4).
 - **Android download ownership:** Each resume attempt belongs to one download and one filtering and routing connection. Pause and removal retire the pending attempt. Only its current response may start a writer. A quick retry waits for the writer to close and report the offset, then rechecks the connection before sending the range request. A blocked read can delay that handoff.
 - **Android request admission:** Browser releases startup once both the current filtering connection and routing configuration are ready. A later loss revokes readiness. New requests cannot reuse the startup queue. A regular tab can remember that a manual retry is required in its encrypted record. Private tabs remain in memory. Download prompts and resumed responses check both connection identities again before starting a transfer. This does not stop an active stream or prove isolation of workers, subframes or requests already in flight.
 - **Proxies that need a sign-in** work on Android. On Linux, web proxies work and SOCKS proxies do not. For those, a small local relay inside Browser signs in on its behalf and accepts connections only from Browser.
@@ -81,6 +82,6 @@ Android: Kotlin + Jetpack Compose         Linux: Qt Quick 6.12 + C++
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.7 |
+| Internal document revision | rev.8 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T12:58:52+00:00 |
+| Last edited | 2026-12-31T13:12:19+00:00 |

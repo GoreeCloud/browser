@@ -5,7 +5,7 @@ import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** One writer owns the offset. A cancelled read must not deliver another buffer. */
-internal class DownloadStream(private val input: InputStream, offset: Long) : AutoCloseable {
+internal class DownloadStream(private val input: InputStream, offset: Long, private val total: Long = -1) : AutoCloseable {
     private val closed = AtomicBoolean()
     @Volatile private var cancelled = false
     var count = offset
@@ -18,7 +18,8 @@ internal class DownloadStream(private val input: InputStream, offset: Long) : Au
         while (!cancelled) {
             val n = input.read(part)
             if (cancelled) return false
-            if (n < 0) return true
+            if (n < 0) return total < 0 || count == total
+            if (total >= 0 && n > total - count) return false
             out.write(part, 0, n)
             count += n
             progress(count)

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**2026-12-31 — Download integrity on Android**
+
+- A resume response must describe the requested bytes and match the saved file version before Browser appends it. When the original response lacks a strong ETag, Resume requests the whole file again. A full replacement updates its size and ETag.
+- The emulator fixture now returns a range that starts one byte late before a correct retry. Android verification is pending.
+
 **2026-12-31 — Interrupted Android downloads**
 
 - When Browser observes a lost or replaced filtering or routing connection, it marks running downloads stopped, cancels pending retries and asks the active input streams to close. Reconnecting alone does not resume a transfer.
@@ -83,6 +88,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.14 |
+| Internal document revision | rev.15 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T12:58:52+00:00 |
+| Last edited | 2026-12-31T13:12:19+00:00 |

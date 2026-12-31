@@ -45,6 +45,8 @@ resume_waiting = threading.Event()
 resume_release = threading.Event()
 resume_release.set()
 resume_sent = threading.Event()
+wrong_tail = threading.Event()
+wrong_tail_sent = threading.Event()
 probe_requests = {}
 probe_lock = threading.Lock()
 
@@ -107,6 +109,10 @@ class Site(http.server.BaseHTTPRequestHandler):
                 if not resume_release.wait(30):
                     self.send_error(504)
                     return
+            if not interrupted and wrong_tail.is_set() and 0 < start < SIZE - 1:
+                # Valid tail of the same file, but it skips one byte of the requested interval.
+                start += 1
+                wrong_tail_sent.set()
             self.send_response(206 if start else 200)
             for k, v in {"Content-Type": "application/octet-stream", "Content-Length": SIZE - start, "ETag": '"one"', "Accept-Ranges": "bytes",
                          "Content-Disposition": f'attachment; filename="{filename}"', **({"Content-Range": f"bytes {start}-{SIZE - 1}/{SIZE}"} if start else {})}.items():
@@ -346,6 +352,16 @@ def downloads():
     after = control("status")["downloads"][0]
     check("A late response cannot restart a paused download",
           frozen and after["state"] == "Paused" and after["done"] == frozen["done"], after)
+    wrong_tail_sent.clear()
+    wrong_tail.set()
+    try:
+        tap("Resume", exact=True)
+        check("The fixture received a partial request", wrong_tail_sent.wait(10))
+        rejected = until(lambda: (d := control("status")["downloads"][0])["state"] == "Stopped" and d, 12)
+        check("A mismatched range leaves the partial download at its saved offset",
+              rejected and frozen and rejected["done"] == frozen["done"], rejected)
+    finally:
+        wrong_tail.clear()
     slow["wait"] = .01; tap("Resume", exact=True)
     check("Resume finishes it", until(lambda: control("status")["downloads"][0]["state"] == "Done", 40), control("status")["downloads"])
     saved = subprocess.run(["adb", "-s", args.serial, "exec-out", "cat '/sdcard/Download/Cedar map.bin'"], capture_output=True).stdout
