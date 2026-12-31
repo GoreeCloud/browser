@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**2026-12-31 — Android sign-in tests**
+
+- Added a test model for matching a passkey reply to the site and tab that asked. Added emulator scenarios for Identity when a passkey request fails or goes unanswered. Live passkey support remains off.
+
 **2026-12-31 — Download integrity on Android**
 
 - A resume response must describe the requested bytes and match the saved file version before Browser appends it. When the original response lacks a strong ETag, Resume requests the whole file again. A full replacement updates its size and ETag.
@@ -88,6 +92,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.15 |
+| Internal document revision | rev.16 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T13:12:19+00:00 |
+| Last edited | 2026-12-31T13:24:15+00:00 |

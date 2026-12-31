@@ -77,6 +77,20 @@ class Site(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_): pass
 
     def do_GET(self):
+        route = self.path.split("?", 1)[0]
+        if route in ("/identity/fallback.html", "/identity/scenario.js", "/identity/opening.js",
+                     "/identity/unanswered.js", "/identity/retry"):
+            body = (b"<!doctype html><title>Retry started</title>" if route == "/identity/retry" else
+                    (pathlib.Path(__file__).parent / route[1:]).read_bytes())
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript" if route.endswith(".js") else "text/html")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'none'")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.startswith(("/startup-probe?", "/startup-asset?")):
             token = self.path.split("?", 1)[1]
             if not re.fullmatch(r"[0-9a-f]{32}", token):
@@ -367,6 +381,30 @@ def downloads():
     saved = subprocess.run(["adb", "-s", args.serial, "exec-out", "cat '/sdcard/Download/Cedar map.bin'"], capture_output=True).stdout
     check("The saved file is complete and right", saved == (bytes(range(251)) * (SIZE // 251 + 1))[:SIZE], len(saved))
     back()
+
+
+def identity_fallback():
+    for mode in ("get", "create", "silent"):
+        url = f"{HOME}/identity/fallback.html?{mode}"
+        try:
+            control("open", url=url, private=mode == "create")
+            loaded(url)
+            if not until(lambda: tab().get("title") == "Fixture ready", 5):
+                raise RuntimeError("Identity fixture failed to load")
+            tap("Try a passkey")
+            if mode == "silent":
+                check("Identity recovers from silence", until(lambda: tab().get("title") == "Retry available", 12))
+                tap("Try a passkey")
+                check("A second press restarts Identity", until(lambda: tab().get("title") == "Retry started", 8))
+            else:
+                check(f"Identity recovers after {mode}", until(lambda: tab().get("title") == "Refused", 4))
+                tap("Use password")
+                check(f"Password option works after {mode}", until(lambda: tab().get("title") == "Password available", 5))
+        finally:
+            state = control("status")
+            index = state["selected"]
+            if index >= 0 and state["tabs"][index]["url"] in (url, HOME + "/identity/retry"):
+                control("close", index=index)
 
 
 def private():
@@ -824,8 +862,8 @@ def main():
     if args.apk: print(adb("install", "-r", "--user", "0", args.apk, timeout=600).strip())
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     restart()
-    steps = [setup, browse, rewind, questions, downloads, private, trackers, shield, startup_gate, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
-    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "shield", "startup-gate", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
+    steps = [setup, browse, rewind, questions, downloads, private, trackers, shield, startup_gate, identity_fallback, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
+    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "shield", "startup-gate", "identity", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
     if args.kills: steps, names = steps + [kills], names + ["kills"]
     for name, step in zip(names, steps):
         if args.only and name not in args.only.split(","): continue

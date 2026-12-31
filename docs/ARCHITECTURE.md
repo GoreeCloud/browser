@@ -43,7 +43,7 @@ Android: Kotlin + Jetpack Compose         Linux: Qt Quick 6.12 + C++
 | License | GPL-3.0-or-later, matching Lite Browser so code can move between them. I check every engine license before the first release |
 | Shared rules | Written in **Codi**, starting with link cleaning. Codi already runs on Linux and Android, but it is version 0.0.17 and unreleased. Certificate and permission decisions stay in Kotlin and C++ until Codi passes its own gates |
 | Reuse | Lite Browser's `core`: link routing, certificate pins, private-address rules, blocklists and the isolation proof |
-| Built-in products | Vault, Bookmarks and Open Sync are used as libraries inside Browser, with fixed versions. If a separate Vault app is installed, both open the same vault |
+| Built-in products | Browser owns its planned local password manager. Online Vault is optional. Bookmarks and Open Sync have separate integrations |
 | Extension host | One per platform, with one shared interface and one shared set of tests |
 | Storage | On Android, small encrypted files written in the background. There are no searches that need a database yet. No server is needed |
 | Engine builds | Official prebuilt engines only. On Linux these cannot play H.264 or AAC, so this choice is under review |
@@ -66,6 +66,12 @@ Android: Kotlin + Jetpack Compose         Linux: Qt Quick 6.12 + C++
 
 **Signing:** GitHub builds the app and does not sign it. No signing key ever reaches GitHub.
 
+## Android passkey experiments
+
+The shipping engine keeps WebAuthn disabled. The JVM test model accepts a narrower set of sites than WebAuthn allows. It requires a canonical HTTPS origin with the same ASCII host as the relying party and excludes IDNs. A gesture starts one request in a focused, secure top-level document. Only the same document, session, operation, origin and protection connection can complete it within one minute. A stale reply cannot consume a newer request.
+
+A real implementation still needs an engine-supplied, validated relying party and origin, lifecycle cancellation, explicit user verification, protected storage and independent review. Page scripts cannot supply trusted context. The model never handles keys.
+
 ## Connection: proxy and DNS
 
 - **Linux:** the engine has one proxy setting and one DNS setting for the whole program. A Space with its own connection therefore runs as its own process. This also makes Sealed Spaces stronger, and it costs memory.
@@ -82,6 +88,6 @@ Android: Kotlin + Jetpack Compose         Linux: Qt Quick 6.12 + C++
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.8 |
+| Internal document revision | rev.9 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T13:12:19+00:00 |
+| Last edited | 2026-12-31T13:24:15+00:00 |
