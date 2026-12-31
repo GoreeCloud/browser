@@ -505,6 +505,7 @@ def passkeys():
 
     press("Dark mode")
     press("Manage passkeys")
+    expect("Your passkeys", "Unlock passkeys")
     press("Unlock passkeys")
     expect("Verify on this phone")
     interrupt()
