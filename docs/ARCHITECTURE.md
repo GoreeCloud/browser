@@ -72,6 +72,10 @@ The shipping engine keeps WebAuthn disabled. The JVM test model accepts a narrow
 
 A real implementation still needs an engine-supplied, validated relying party and origin, lifecycle cancellation, explicit user verification, protected storage and independent review. Page scripts cannot supply trusted context. The model never handles keys.
 
+The proof build has a separate, non-exported Compose activity. Its test entry point uses the existing shell controls. All names and sites are fixed examples. Losing focus ends the pending selection or locks the list. The simulation never receives an engine request and cannot verify a user. A real Android verification prompt will need separate lifecycle handling.
+
+On a disposable emulator with the proof package installed, run `python3 android/tests/screens.py --serial emulator-5582 --only passkeys --shots out` with the emulator’s serial. This suite changes emulator settings. Keep it off personal devices.
+
 ## Connection: proxy and DNS
 
 - **Linux:** the engine has one proxy setting and one DNS setting for the whole program. A Space with its own connection therefore runs as its own process. This also makes Sealed Spaces stronger, and it costs memory.
@@ -88,6 +92,6 @@ A real implementation still needs an engine-supplied, validated relying party an
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.9 |
+| Internal document revision | rev.10 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T13:24:15+00:00 |
+| Last edited | 2026-12-31T18:05:30+00:00 |

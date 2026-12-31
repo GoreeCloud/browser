@@ -383,6 +383,113 @@ def downloads():
     back()
 
 
+def passkeys():
+    """Drive the isolated Compose simulation, never a credential provider."""
+    if shell("getprop ro.kernel.qemu").strip() != "1":
+        raise RuntimeError("Passkey scenarios require an emulator")
+    control("passkeys")
+    site = "identity.example.test"
+
+    current = None
+
+    def expect(title, *copy, hidden=True):
+        nonlocal current
+        root = until(lambda: ready(title), 20)
+        if not root:
+            raise RuntimeError(f"Missing passkey screen: {title}")
+        words = root.words()
+        check("Passkeys: " + title, all(part in words for part in copy) and
+              (not hidden or not any(part in words.lower() for part in ("alex", "sam", "@example.test"))))
+        current = root
+
+    def ready(title):
+        root = screen()
+        return root if find(title, root, exact=True) else None
+
+    def press(label):
+        nonlocal current
+        node = find(label, current, exact=True) if current else None
+        current = None
+        if node is None:
+            tap(label, exact=True)
+            return
+        left, top, right, bottom = node.box
+        shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+        time.sleep(.9)
+
+    def interrupt():
+        nonlocal current
+        current = None
+        # Relaunching the singleTask main activity would discard the proof above it.
+        shell("am start -W -a android.settings.SETTINGS")
+        if "com.android.settings" not in shell("dumpsys window | grep mCurrentFocus"):
+            raise RuntimeError("Settings did not take focus")
+        back()
+
+    expect("Passkey simulation", "Manage passkeys")
+    press("Use a passkey")
+    expect("Use a passkey?", site)
+    shot("Passkey-use")
+    press("Unlock to choose")
+    expect("Verify on this phone", site)
+    press("Simulate verification")
+    expect("Choose an account", site, "alex@example.test", "sam@example.test", hidden=False)
+    press("Alex")
+    expect("Sign in as Alex?", site, "alex@example.test", hidden=False)
+    press("Choose another account")
+    press("Sam")
+    expect("Sign in as Sam?", site, "sam@example.test", hidden=False)
+    press("Use passkey")
+    expect("Back to Identity", "sent nothing")
+    press("All scenarios")
+    press("Save a passkey")
+    expect("Save a passkey?", site, "on this phone only", "lose your phone", hidden=False)
+    press("Save on this phone")
+    expect("Verify on this phone", site)
+    press("Simulate verification")
+    expect("Passkey preview complete", "confirmation", "No key was created")
+    press("All scenarios")
+    for option, title in (("No saved passkey", "No passkey here"), ("Request ended", "Request ended"),
+                          ("Site mismatch", "Request blocked")):
+        press(option)
+        expect(title, "Return to Identity")
+        press("Return to Identity")
+        expect("GoreeCloud Identity", "Use a password")
+        press("All scenarios")
+
+    press("Use a passkey")
+    press("Unlock to choose")
+    press("Simulate verification")
+    press("Sam")
+    expect("Sign in as Sam?", site, hidden=False)
+    interrupt()
+    expect("Request ended", "Return to Identity")
+    press("Return to Identity")
+    press("Continue with a passkey")
+    expect("Use a passkey?", site)
+    press("Cancel")
+    press("Use a password")
+    expect("Password sign-in", "never asks for a password")
+    press("All scenarios")
+    press("Dark mode")
+    press("Manage passkeys")
+    expect("Your passkeys", "Unlock passkeys")
+    press("Unlock passkeys")
+    expect("Verify on this phone")
+    press("Simulate verification")
+    expect("On this phone", site, "alex@example.test", hidden=False)
+    press("Alex")
+    expect("Alex’s passkey", site, "alex@example.test", hidden=False)
+    shot("Passkey-detail-dark")
+    interrupt()
+    expect("Your passkeys", "Unlock passkeys")
+    press("Unlock passkeys")
+    press("Cancel")
+    expect("Your passkeys", "Unlock passkeys")
+    press("Close simulation")
+    press("Exit simulation")
+
+
 def identity_fallback():
     for mode in ("get", "create", "silent"):
         url = f"{HOME}/identity/fallback.html?{mode}"
@@ -862,8 +969,8 @@ def main():
     if args.apk: print(adb("install", "-r", "--user", "0", args.apk, timeout=600).strip())
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     restart()
-    steps = [setup, browse, rewind, questions, downloads, private, trackers, shield, startup_gate, identity_fallback, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
-    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "shield", "startup-gate", "identity", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
+    steps = [setup, browse, rewind, questions, downloads, private, trackers, shield, startup_gate, identity_fallback, passkeys, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
+    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "shield", "startup-gate", "identity", "passkeys", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
     if args.kills: steps, names = steps + [kills], names + ["kills"]
     for name, step in zip(names, steps):
         if args.only and name not in args.only.split(","): continue

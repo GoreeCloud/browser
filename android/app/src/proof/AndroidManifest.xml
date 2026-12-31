@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <activity android:name=".PasskeyProof" android:exported="false" />
         <!-- Only the Android shell holds DUMP. Other apps are refused. -->
         <provider
             android:name=".ProofControls"

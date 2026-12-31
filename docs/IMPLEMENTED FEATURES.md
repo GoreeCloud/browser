@@ -43,6 +43,8 @@ A feature is listed here only when a test drives it in the real app.
 
 Four JVM tests cover the proposed passkey request rules, including 50 misleading addresses. The Identity screen fixture checks recovery after refusal or silence. Successful sign-in and passkey creation remain unverified.
 
+The Android proof build lets testers step through six passkey scenarios with invented accounts. Verification is simulated. Nothing is enrolled or sent to a website.
+
 Five unit tests check range offsets, sizes, validators, full replacements and oversized bodies. A loopback test generated an incorrect partial response and then reconstructed the original 6,000,000 bytes with a correct response. The emulator still needs to confirm that the app preserves the saved offset on refusal and resumes correctly afterward.
 
 Four stream tests cover cancellation before reading, cancellation during a read, a blocked read released by close, and exact manual recovery of a partial file. The Android interruption scenario still needs emulator verification.
@@ -60,6 +62,6 @@ Five download unit tests cover cancellation, stale callbacks, retry ordering, ca
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.14 |
+| Internal document revision | rev.15 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T13:24:15+00:00 |
+| Last edited | 2026-12-31T18:05:30+00:00 |

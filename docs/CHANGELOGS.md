@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**2026-12-31 — Passkey screens in the Android proof build**
+
+- Added six simulated scenarios and emulator checks for account selection, saving, missing credentials, interruption, site mismatch and manager locking. The preview app has no simulation or credential provider.
+
 **2026-12-31 — Android sign-in tests**
 
 - Added a test model for matching a passkey reply to the site and tab that asked. Added emulator scenarios for Identity when a passkey request fails or goes unanswered. Live passkey support remains off.
@@ -92,6 +96,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.16 |
+| Internal document revision | rev.17 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T13:24:15+00:00 |
+| Last edited | 2026-12-31T18:05:30+00:00 |

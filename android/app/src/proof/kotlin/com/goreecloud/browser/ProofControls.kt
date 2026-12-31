@@ -2,6 +2,7 @@ package com.goreecloud.browser
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -50,6 +51,10 @@ class ProofControls : ContentProvider() {
 
     private fun run(method: String, input: JSONObject): JSONObject {
         val app = requireNotNull(context)
+        if (method == "passkeys") {
+            app.startActivity(Intent(app, PasskeyProof::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return JSONObject().put("opened", true)
+        }
         if (method == "options") { Options.write(app, input); return JSONObject().put("saved", true) }
         if (method == "widget") return widget(input.getString("name"), input.getBoolean("night"), input.optString("stop"), input.optString("more"))
         val browser = Browser.get(app)

@@ -14,11 +14,10 @@ It is free and open source. There are no ads, trackers, paid features or built-i
 | --- | --- |
 | **Page Receipt** | One tap lists what a page contacted, saved and asked for, and what was blocked |
 | **Rewind** | Go back to any moment, with your tabs, your place on each page and what you typed |
-| **Sealed Spaces** | Separate sign-ins, cookies and extensions, with a test you can run yourself |
+| **Sealed Spaces** | Separate sign-ins, cookies and website storage, with a test you can run yourself |
 | **Engine Age** | The browser tells you when its web engine is getting old |
-| **Extensions you can check** | One open platform for Android and Linux that shows what each extension did |
 
-Also built in: bookmarks, passwords, sync, search, tab manager, proxy manager, DNS manager and themes. Each is first-party and open source.
+See [implemented features](docs/IMPLEMENTED%20FEATURES.md) for current support and [planned features](docs/PLANNED%20FEATURES.md) for upcoming work.
 
 ## How it is built
 
@@ -43,6 +42,8 @@ Looking for one website as its own app? That is [Lite Browser](https://github.co
 
 ## Running your own
 
+Android passkeys are still in development. Use another sign-in method. The [passkey simulation](docs/ARCHITECTURE.md) runs only in the Android proof build.
+
 Browser needs no server. If you use sync, search or other services with it, they are your own. No GoreeCloud address, account or key is a default. In Settings you can enter the address of your own GoreeCloud Search.
 
 ## License
@@ -52,6 +53,6 @@ Browser needs no server. If you use sync, search or other services with it, they
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.4 |
+| Internal document revision | rev.5 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-26T04:57:01-06:00 |
+| Last edited | 2026-12-31T18:05:30+00:00 |
