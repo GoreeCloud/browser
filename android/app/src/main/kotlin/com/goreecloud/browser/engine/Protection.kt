@@ -42,44 +42,51 @@ class Protection(private val browser: Browser) {
     /** Process-local proof of a new connection whose rules have been acknowledged. */
     internal var readyConnection = 0L
         private set
-    private var begun: (() -> Unit)? = null
+    private var starting = true
+    private lateinit var acknowledged: () -> Unit
     internal var attempt = 0L
         private set
     private var rulesSent = 0L
     // Proof builds may delay the rules to exercise the real failure path. No bypass or enable control.
     private var proofHoldRules = browser.options.holdShield
+    internal fun holdNextProofRules() {
+        check(com.goreecloud.browser.BuildConfig.PROOF_CONTROLS && up)
+        proofHoldRules = true
+    }
     internal fun releaseProofRules() {
         check(com.goreecloud.browser.BuildConfig.PROOF_CONTROLS)
+        if (!proofHoldRules) return
         proofHoldRules = false
+        if (!starting) tell()
     }
     var startupFailed by mutableStateOf(false)
         private set
-    private val deadline = Runnable { if (begun != null) { startupFailed = true; mark("not ready") } }
+    private val deadline = Runnable { if (starting) { startupFailed = true; mark("not ready") } }
     /** Sites from private tabs are left out for now only, and never written down. */
     private val passing = HashSet<String>()
 
     /** Only acknowledged rules release pending pages. Timeouts and failures leave them pending. */
     fun start(then: () -> Unit) {
-        begun = then
+        acknowledged = then
         retryStartup()
     }
     fun retryStartup() {
-        if (begun == null) return
+        if (!starting) return
         startupFailed = false
         main.removeCallbacks(deadline)
         main.postDelayed(deadline, 12_000)
         val current = ++attempt
-        fun failed() { if (current == attempt && begun != null) startupFailed = true }
+        fun failed() { if (current == attempt && starting) startupFailed = true }
         if (port != null) { tell(); return }
         if (extension != null) { again(); return }
         val controller = browser.runtime.webExtensionController
         controller.ensureBuiltIn(PART, PART_ID).accept({ found ->
-            if (current == attempt && begun != null) {
+            if (current == attempt && starting) {
                 mark("found")
                 if (found == null) failed()
                 else if (found.metaData.allowedInPrivateBrowsing) connect(found)
                 else controller.setAllowedInPrivateBrowsing(found, true).accept({ allowed ->
-                    if (current == attempt && begun != null) {
+                    if (current == attempt && starting) {
                         if (allowed?.metaData?.allowedInPrivateBrowsing == true) connect(allowed) else failed()
                     }
                 }, { failed() })
@@ -89,9 +96,10 @@ class Protection(private val browser: Browser) {
     private fun go() {
         main.removeCallbacks(deadline)
         startupFailed = false
-        begun?.also { begun = null; it() }
+        starting = false
+        acknowledged()
     }
-    private fun mark(what: String) { if (com.goreecloud.browser.BuildConfig.DEBUG || begun != null) android.util.Log.i("Browser", "Protection $what after ${android.os.SystemClock.elapsedRealtime() - browser.created} ms") }
+    private fun mark(what: String) { if (com.goreecloud.browser.BuildConfig.DEBUG || starting) android.util.Log.i("Browser", "Protection $what after ${android.os.SystemClock.elapsedRealtime() - browser.created} ms") }
 
     private fun connect(found: WebExtension) {
         extension = found
@@ -147,7 +155,7 @@ class Protection(private val browser: Browser) {
     fun guard(site: String) { passing.remove(site); settings.freeSites = free.filter { it.first != site }.joinToString("\n") { "${it.first} ${it.second}" }; changed(site) }
     private fun changed(site: String) {
         tell()
-        browser.tabs.filter { it.session != null && Pages.site(it.url) == site }.forEach { mind(it); it.blocked.clear(); it.session?.reload() }
+        browser.tabs.filter { it.session != null && Pages.site(it.url) == site }.forEach { mind(it); it.blocked.clear(); if (browser.ready && it.placed) it.session?.reload() }
     }
     /** The engine's own tracker lists follow the same choice for the site a tab is on. */
     fun mind(tab: Tab, url: String = tab.url) { tab.session?.settings?.useTrackingProtection = !isFree(url) }

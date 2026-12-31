@@ -71,6 +71,7 @@ Android: Kotlin + Jetpack Compose         Linux: Qt Quick 6.12 + C++
 - **Linux:** the engine has one proxy setting and one DNS setting for the whole program. A Space with its own connection therefore runs as its own process. This also makes Sealed Spaces stronger, and it costs memory.
 - **Android:** the engine has one DNS setting. A proxy for each Space has to go through my extension host. Milestone 0 showed that this works without a leak, for web proxies and SOCKS, with a sign-in. Anything that cannot be placed in a Space is blocked.
 - **Android session assignment:** The bundled Spaces component echoes a fresh request ID for each assignment. Only the current port can answer. Browser consumes that reply once and checks the session and filtering readiness before restoring or loading the page. Losing the port fails pending requests. Already loaded pages and engine-owned traffic need separate interruption tests.
+- **Android request admission:** Browser releases startup once both the current filtering connection and routing configuration are ready. A later loss revokes readiness. New requests cannot reuse the startup queue. A regular tab can remember that a manual retry is required in its encrypted record. Private tabs remain in memory. Download prompts and resumed responses check both connection identities again before starting a transfer. This does not stop an active stream or prove isolation of workers, subframes or requests already in flight.
 - **Proxies that need a sign-in** work on Android. On Linux, web proxies work and SOCKS proxies do not. For those, a small local relay inside Browser signs in on its behalf and accepts connections only from Browser.
 - **Default is the device's own DNS.** Encrypted DNS to an outside company would go around a home DNS filter and switch it off without anyone noticing. The DNS manager offers my own server first and warns before anything bypasses it.
 - Browser changes only its own connection. It never edits network, DNS server or VPN settings.
@@ -78,6 +79,6 @@ Android: Kotlin + Jetpack Compose         Linux: Qt Quick 6.12 + C++
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.4 |
+| Internal document revision | rev.5 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T02:47:48+00:00 |
+| Last edited | 2026-12-31T02:57:04+00:00 |

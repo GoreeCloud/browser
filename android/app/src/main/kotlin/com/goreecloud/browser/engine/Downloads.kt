@@ -59,11 +59,13 @@ class Downloads(private val browser: Browser) {
     /** Asks first, then saves what the site is already sending. */
     fun offered(tab: Tab, response: WebResponse) {
         val body = response.body ?: return
+        val connection = browser.connection
+        if (connection == null) { workers.execute { runCatching { body.close() } }; return }
         val type = header(response, "content-type")
         val name = FileNames.from(header(response, "content-disposition"), response.uri, type)
         val size = header(response, "content-length")?.toLongOrNull() ?: -1
         browser.ask(Ask.Save(tab, name, size, com.goreecloud.browser.core.Pages.site(tab.url.ifEmpty { response.uri }), FileNames.isRisky(name)) { yes ->
-            if (!yes) { workers.execute { runCatching { body.close() } }; return@Save }
+            if (!yes || browser.connection != connection) { workers.execute { runCatching { body.close() } }; return@Save }
             val d = Download(UUID.randomUUID().toString(), name, response.uri, type, tab.private, System.currentTimeMillis())
             d.total = size; d.mark = header(response, "etag")?.takeUnless { it.startsWith("W/") }
             list.add(0, d)
@@ -74,6 +76,7 @@ class Downloads(private val browser: Browser) {
     fun pause(d: Download) { d.stop = true; d.state = Download.Is.Paused; save() }
 
     fun resume(d: Download) {
+        val connection = browser.connection ?: return
         if (d.state == Download.Is.Running || !d.url.startsWith("http")) return
         d.state = Download.Is.Running
         val request = WebRequest.Builder(d.url).apply {
@@ -82,7 +85,11 @@ class Downloads(private val browser: Browser) {
         GeckoWebExecutor(browser.runtime).fetch(request, if (d.private) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE).accept({ r ->
             val body = r?.body
             // 206 means the site carries on where it stopped. Anything else starts again from nothing.
-            if (r == null || body == null || r.statusCode !in 200..299) { d.state = Download.Is.Stopped; save() }
+            if (browser.connection != connection || r == null || body == null || r.statusCode !in 200..299) {
+                workers.execute { runCatching { body?.close() } }
+                d.state = Download.Is.Stopped
+                save()
+            }
             else run(d, body, fresh = r.statusCode != 206)
         }, { d.state = Download.Is.Stopped; save() })
     }

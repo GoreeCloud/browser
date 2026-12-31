@@ -348,6 +348,58 @@ def trackers():
     tap("trackers blocked here"); check("The list names them", seen("Blocked on this page")); shot("Blocked"); inspect("Blocked"); tap("Close", exact=True)
 
 
+def interrupted_navigation(epoch):
+    """Witness each tab's requests before recovery, after recovery and on explicit retry."""
+    down = until(lambda: (s := control("status"))["opened"] >= 0
+                 and not s["ready"] and not s["shield"]["up"], 20, .25)
+    check("Live disconnect revokes browser readiness", down)
+    if not down:
+        raise RuntimeError("No observed interruption")
+    probes = [register_probe(uuid.uuid4().hex) for _ in range(2)]
+    def quiet():
+        return all(probe_count(path) == 0 for pair in probes for path in pair)
+    try:
+        for private, (page, _) in zip((False, True), probes):
+            control("open", url=HOME + page, private=private)
+            t = tab()
+            check(("Private" if private else "Regular") + " navigation waits for manual retry",
+                  t["url"] == HOME + page and t["private"] == private
+                  and not t["live"] and not t["placed"] and "Protection isn’t ready" in t["problem"])
+        time.sleep(1)
+        state = control("status")
+        check("Neither page nor asset arrived during the interruption",
+              not state["ready"] and not state["shield"]["up"] and quiet())
+        control("shield", releaseRules=True)
+        recovered = until(lambda: (s := control("status"))["ready"] and s["shield"]["up"]
+                          and s["shield"]["readyConnection"] > epoch, 30, .25)
+        check("A fresh rule acknowledgement restores native readiness", recovered)
+        if not recovered:
+            raise RuntimeError("No fresh acknowledgement")
+        time.sleep(1)
+        check("Reconnection did not replay either navigation", quiet())
+        for page, asset in probes:
+            tabs = control("status")["tabs"]
+            index = next(i for i, t in enumerate(tabs) if t["url"] == HOME + page)
+            control("select", index=index)
+            t = tab()
+            check("Selection alone does not retry the " + ("private" if t["private"] else "regular") + " page",
+                  not t["live"] and probe_count(page) == probe_count(asset) == 0)
+            control("retry")
+            check(("Private" if t["private"] else "Regular") + " retry loads both page and asset",
+                  until(lambda: probe_count(page) > 0 and probe_count(asset) > 0
+                        and tab().get("title") == "startup control loaded", 35, .5))
+    finally:
+        try:
+            urls = {HOME + page for page, _ in probes}
+            tabs = control("status")["tabs"]
+            for index in reversed(range(len(tabs))):
+                if tabs[index]["url"] in urls:
+                    control("close", index=index)
+        finally:
+            for pair in probes:
+                remove_probe(*pair)
+
+
 def shield():
     """Ad blocker, clean links, sites left out, and Local copies from GoreeCloud Labs."""
     s = lambda: control("status")["shield"]; lists = lambda: {l["id"]: l for l in s()["lists"]}; title = lambda want, seconds=20: until(lambda: want in tab().get("title", ""), seconds, .5)
@@ -375,14 +427,19 @@ def shield():
             raise RuntimeError("Could not read the Android process table")
         return {l.split()[0] for l in table.splitlines()[1:]
                 if PACKAGE in l and "GeckoChildProc" in l and l.split()[0].isdigit()}
-    kids = child_pids()
-    check("The helper processes were found", bool(kids), sorted(kids))
-    if kids:
-        killed = subprocess.run(["adb", "-s", args.serial, "shell", "kill -9 " + " ".join(sorted(kids))],
-                                capture_output=True, timeout=15)
-        check("The phone accepts the process termination", killed.returncode == 0,
-              killed.stderr.decode(errors="replace"))
-        check("The phone ends the helper processes", until(lambda: kids.isdisjoint(child_pids()), 8, .2), sorted(kids))
+    control("shield", holdNextRules=True)
+    try:
+        kids = child_pids()
+        check("The helper processes were found", bool(kids), sorted(kids))
+        if kids:
+            killed = subprocess.run(["adb", "-s", args.serial, "shell", "kill -9 " + " ".join(sorted(kids))],
+                                    capture_output=True, timeout=15)
+            check("The phone accepts the process termination", killed.returncode == 0,
+                  killed.stderr.decode(errors="replace"))
+            check("The phone ends the helper processes", until(lambda: kids.isdisjoint(child_pids()), 8, .2), sorted(kids))
+        interrupted_navigation(epoch)
+    finally:
+        control("shield", releaseRules=True)
     # A new port can reconnect between polls. Require a new acknowledged connection,
     # not merely an existing true 'up' flag or observation of a brief false value.
     check("Protection comes back with rules acknowledged on a new connection",

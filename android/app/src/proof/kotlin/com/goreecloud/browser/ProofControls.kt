@@ -59,6 +59,7 @@ class ProofControls : ContentProvider() {
                 browser.open(input.getString("url"), input.optString("space", Options.HOME), input.optBoolean("select", true), input.optBoolean("private"))
                 browser.tabs.filter { it.url.isEmpty() }.let(browser::close)
             }
+            "retry" -> browser.reload()
             "select" -> browser.select(input.getInt("index"))
             "close" -> browser.close(input.getInt("index"))
             "flush" -> browser.flush()
@@ -71,6 +72,7 @@ class ProofControls : ContentProvider() {
             }
             "sample" -> sample(browser)
             "shield" -> browser.protection.run {
+                if (input.optBoolean("holdNextRules")) holdNextProofRules()
                 if (input.optBoolean("releaseRules")) releaseProofRules()
                 if (input.has("list")) requireNotNull(add(input.getString("list")))
                 if (input.has("drop")) lists.filter { !it.inside }.forEach(::remove)
