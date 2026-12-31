@@ -4,6 +4,7 @@
 
 **2026-12-31 — Passkey screens in the Android proof build**
 
+- Ignore delayed actions after a passkey prompt closes, loses focus or is replaced. The emulator checks the foreground activity and reads a fresh screen before each tap.
 - Added six simulated scenarios and emulator checks for account selection, saving, missing credentials, interruption, site mismatch and manager locking. The preview app has no simulation or credential provider.
 
 **2026-12-31 — Android sign-in tests**
@@ -96,6 +97,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.17 |
+| Internal document revision | rev.18 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T18:05:30+00:00 |
+| Last edited | 2026-12-31T18:24:53+00:00 |

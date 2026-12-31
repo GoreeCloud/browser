@@ -383,6 +383,29 @@ def downloads():
     back()
 
 
+def passkey_focus():
+    return f"{PACKAGE}/com.goreecloud.browser.PasskeyProof" in shell("dumpsys window | grep mCurrentFocus")
+
+
+def passkey_screen():
+    """Read only a new hierarchy from this invocation, never a shared file on the device."""
+    if not passkey_focus():
+        return None
+    result = subprocess.run(["adb", "-s", args.serial, "exec-out", "uiautomator", "dump", "/dev/tty"],
+                            capture_output=True, timeout=20)
+    xml = result.stdout
+    start, end = xml.find(b"<hierarchy"), xml.find(b"</hierarchy>")
+    if result.returncode or start < 0 or end < start or not passkey_focus():
+        return None
+    try:
+        tree = ET.fromstring(xml[start:end + len(b"</hierarchy>")])
+    except ET.ParseError:
+        return None
+    if not any(n.get("package") == PACKAGE for n in tree.iter("node")):
+        return None
+    return Node(tree, None)
+
+
 def passkeys():
     """Drive the isolated Compose simulation, never a credential provider."""
     if shell("getprop ro.kernel.qemu").strip() != "1":
@@ -390,41 +413,41 @@ def passkeys():
     control("passkeys")
     site = "identity.example.test"
 
-    current = None
+    def visible(label):
+        root = passkey_screen()
+        if root:
+            return next((n for n in root.all() if n.el.get("package") == PACKAGE and
+                         label in (n.text, n.name) and n.enabled), None)
 
     def expect(title, *copy, hidden=True):
-        nonlocal current
-        root = until(lambda: ready(title), 20)
+        def ready():
+            root = passkey_screen()
+            return root if root and find(title, root, exact=True) else None
+        root = until(ready, 20)
         if not root:
             raise RuntimeError(f"Missing passkey screen: {title}")
         words = root.words()
         check("Passkeys: " + title, all(part in words for part in copy) and
               (not hidden or not any(part in words.lower() for part in ("alex", "sam", "@example.test"))))
-        current = root
-
-    def ready(title):
-        root = screen()
-        return root if find(title, root, exact=True) else None
 
     def press(label):
-        nonlocal current
-        node = find(label, current, exact=True) if current else None
-        current = None
-        if node is None:
-            tap(label, exact=True)
-            return
+        node = until(lambda: visible(label), 12)
+        if not node or not passkey_focus():
+            raise RuntimeError(f"Passkey action unavailable: {label}")
         left, top, right, bottom = node.box
+        if right <= left or bottom <= top:
+            raise RuntimeError(f"Empty passkey target: {label}")
         shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
-        time.sleep(.9)
+        time.sleep(.5)
 
     def interrupt():
-        nonlocal current
-        current = None
         # Relaunching the singleTask main activity would discard the proof above it.
         shell("am start -W -a android.settings.SETTINGS")
         if "com.android.settings" not in shell("dumpsys window | grep mCurrentFocus"):
             raise RuntimeError("Settings did not take focus")
         back()
+        if not until(passkey_focus, 8):
+            raise RuntimeError("Passkey proof did not regain focus")
 
     expect("Passkey simulation", "Manage passkeys")
     press("Use a passkey")
@@ -471,8 +494,20 @@ def passkeys():
     press("Use a password")
     expect("Password sign-in", "never asks for a password")
     press("All scenarios")
+    for scenario, start in (("Use a passkey", "Unlock to choose"), ("Save a passkey", "Save on this phone")):
+        press(scenario)
+        press(start)
+        expect("Verify on this phone", site)
+        interrupt()
+        expect("Request ended", "Return to Identity")
+        press("Return to Identity")
+        press("All scenarios")
+
     press("Dark mode")
     press("Manage passkeys")
+    press("Unlock passkeys")
+    expect("Verify on this phone")
+    interrupt()
     expect("Your passkeys", "Unlock passkeys")
     press("Unlock passkeys")
     expect("Verify on this phone")

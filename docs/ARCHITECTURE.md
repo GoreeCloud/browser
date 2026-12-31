@@ -74,6 +74,8 @@ A real implementation still needs an engine-supplied, validated relying party an
 
 The proof build has a separate, non-exported Compose activity. Its test entry point uses the existing shell controls. All names and sites are fixed examples. Losing focus ends the pending selection or locks the list. The simulation never receives an engine request and cannot verify a user. A real Android verification prompt will need separate lifecycle handling.
 
+Each simulated action belongs to a particular screen instance. It can run only while that instance is current and the activity is resumed and focused. Leaving a verification screen invalidates its actions, even if an identical prompt opens later. JVM tests cover stale replies and cancellation. The emulator interrupts all three verification screens with Android Settings and checks the result on return.
+
 On a disposable emulator with the proof package installed, run `python3 android/tests/screens.py --serial emulator-5582 --only passkeys --shots out` with the emulator’s serial. This suite changes emulator settings. Keep it off personal devices.
 
 ## Connection: proxy and DNS
@@ -92,6 +94,6 @@ On a disposable emulator with the proof package installed, run `python3 android/
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.10 |
+| Internal document revision | rev.11 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T18:05:30+00:00 |
+| Last edited | 2026-12-31T18:24:53+00:00 |

@@ -1,6 +1,8 @@
 package com.goreecloud.browser
 
 import android.os.Bundle
+import androidx.lifecycle.Lifecycle
+import com.goreecloud.browser.PasskeyStage as Stage
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -28,29 +30,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.goreecloud.browser.ui.*
 
-private enum class Stage {
-    MENU, USE, SAVE, EMPTY, EXPIRED, BLOCKED, LOCKED, VERIFY_USE, VERIFY_SAVE, VERIFY_LIST,
-    PICK, CONFIRM, LIST, DETAIL, SENT, SAVED, SITE, PASSWORD
-}
-
 /** Synthetic accounts only. Never receives a site request or calls a credential provider. */
 class PasskeyProof : ComponentActivity() {
-    private var stage by mutableStateOf(Stage.MENU)
-    private var account by mutableStateOf("")
+    private var frame by mutableStateOf(PasskeyFrame())
+    private val stage get() = frame.stage
+    private val account get() = frame.account
     private var night by mutableStateOf<Boolean?>(null)
 
-    private fun go(next: Stage, name: String = "") {
-        account = name
-        stage = next
-    }
-
-    private fun hide() {
-        when (stage) {
-            Stage.LIST, Stage.DETAIL, Stage.VERIFY_LIST -> go(Stage.LOCKED)
-            Stage.PICK, Stage.CONFIRM, Stage.VERIFY_USE, Stage.VERIFY_SAVE, Stage.USE, Stage.SAVE -> go(Stage.EXPIRED)
-            else -> Unit
+    @Composable
+    private fun action(next: Stage, name: String = ""): () -> Unit {
+        val source = frame
+        return {
+            val active = hasWindowFocus() && lifecycle.currentState == Lifecycle.State.RESUMED
+            frame = frame.advance(source, active, next, name)
         }
     }
+
+    private fun hide() { frame = frame.interrupted() }
 
     override fun onPause() {
         hide()
@@ -68,11 +64,11 @@ class PasskeyProof : ComponentActivity() {
             val dark = night ?: isSystemInDarkTheme()
             CompositionLocalProvider(LocalLook provides if (dark) Dark else Light) {
                 Box(Modifier.fillMaxSize().background(look.bg).systemBarsPadding()) {
-                    key(stage) {
+                    key(frame) {
                         if (stage == Stage.MENU) {
                             Menu(dark)
                         } else {
-                            BackHandler { go(Stage.MENU) }
+                            BackHandler(onBack = action(Stage.MENU))
                             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Say("Passkey simulation", weight = FontWeight.Bold)
                                 Say("No credentials are used", color = look.soft)
@@ -92,11 +88,11 @@ class PasskeyProof : ComponentActivity() {
                             } else {
                                 val manager = stage in setOf(Stage.LOCKED, Stage.VERIFY_LIST, Stage.LIST, Stage.DETAIL)
                                 val close = if (manager) Stage.MENU else Stage.SITE
-                                Rise({ go(close) }) {
+                                Rise(action(close)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Mark(30.dp)
                                         Say("GoreeCloud Browser", Modifier.weight(1f).padding(start = 10.dp), weight = FontWeight.SemiBold)
-                                        Tap("x", "Close simulation") { go(close) }
+                                        Tap("x", "Close simulation", onClick = action(close))
                                     }
                                     Trail()
                                     Prompt()
@@ -119,7 +115,7 @@ class PasskeyProof : ComponentActivity() {
                 "No saved passkey" to Stage.EMPTY, "Request ended" to Stage.EXPIRED,
                 "Site mismatch" to Stage.BLOCKED, "Manage passkeys" to Stage.LOCKED,
             ).forEach { (label, next) ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { go(next) },
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = action(next)),
                     verticalAlignment = Alignment.CenterVertically) {
                     Say(label, Modifier.weight(1f), size = 17.sp, weight = FontWeight.SemiBold)
                     Glyph("next", look.link)
@@ -161,9 +157,9 @@ class PasskeyProof : ComponentActivity() {
                 val list = stage == Stage.LIST
                 Heading(if (list) "On this phone" else "Choose an account", "Only accounts for this site are shown.")
                 for (name in listOf("Alex", "Sam")) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).clickable(role = Role.Button) {
-                        go(if (list) Stage.DETAIL else Stage.CONFIRM, name)
-                    }, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).clickable(
+                        role = Role.Button, onClick = action(if (list) Stage.DETAIL else Stage.CONFIRM, name)
+                    ), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(40.dp).background(look.field, CircleShape), Alignment.Center) {
                             Say(name.take(1), color = look.link)
                         }
@@ -221,10 +217,10 @@ class PasskeyProof : ComponentActivity() {
     }
 
     @Composable
-    private fun Action(label: String, next: Stage) = Wide(label, Modifier.fillMaxWidth()) { go(next) }
+    private fun Action(label: String, next: Stage) = Wide(label, Modifier.fillMaxWidth(), onClick = action(next))
 
     @Composable
-    private fun Quiet(label: String, next: Stage) = Words(label, Modifier.fillMaxWidth()) { go(next) }
+    private fun Quiet(label: String, next: Stage) = Words(label, Modifier.fillMaxWidth(), onClick = action(next))
 }
 
 @Composable

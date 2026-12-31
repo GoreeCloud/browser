@@ -38,6 +38,7 @@ jobs:
           packages: platform-tools
       - run: sdkmanager --install "platforms;android-37.1" "platforms;android-37.2" "build-tools;36.0.0"
       - run: node --test android/tests/rules.test.js android/tests/shield.test.js
+      - run: python3 -B android/tests/test_passkey_screen.py
       - working-directory: android
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleProof :app:assemblePreview :app:lintProof
       - name: Check the package

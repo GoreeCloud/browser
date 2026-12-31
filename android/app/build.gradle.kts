@@ -46,6 +46,9 @@ android {
         }
     }
     splits { abi { isEnable = true; reset(); include("arm64-v8a", "x86_64"); isUniversalApk = false } }
+    // Share the simulation state only with the proof APK and local JVM tests.
+    sourceSets.getByName("proof").kotlin.directories.add("src/proofModel/kotlin")
+    sourceSets.getByName("testDebug").kotlin.directories.add("src/proofModel/kotlin")
     buildFeatures { buildConfig = true; compose = true }
     lint { abortOnError = true }
 }
