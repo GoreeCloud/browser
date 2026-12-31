@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.goreecloud.browser.core.DownloadAttempts
+import com.goreecloud.browser.core.DownloadStream
 import com.goreecloud.browser.core.FileNames
 import com.goreecloud.browser.core.objects
 import org.json.JSONArray
@@ -34,6 +35,7 @@ class Download(val id: String, val name: String, val url: String, val type: Stri
     var mark: String? = null
     val risky = FileNames.isRisky(name)
     internal val attempts = DownloadAttempts()
+    internal var stream: DownloadStream? = null
     @Volatile var stop = false
     val secondsLeft get() = if (perSecond > 0 && total > done) (total - done) / perSecond else -1
 }
@@ -43,6 +45,8 @@ class Downloads(private val browser: Browser) {
     val list = mutableStateListOf<Download>()
     private val context = browser.context
     private val workers = Executors.newFixedThreadPool(3)
+    // Closing a blocked read must not wait for a free writer thread.
+    private val closer = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
     init {
@@ -75,10 +79,30 @@ class Downloads(private val browser: Browser) {
         })
     }
 
-    fun pause(d: Download) {
-        if (d.state != Download.Is.Running || d !in list) return
+    private fun interrupt(d: Download) {
         d.attempts.cancel()
         d.stop = true
+        d.stream?.let { stream ->
+            d.stream = null
+            stream.cancel()
+            closer.execute { runCatching { stream.close() } }
+        }
+    }
+
+    internal fun connectionLost() {
+        val running = list.filter { it.state == Download.Is.Running }
+        if (running.isEmpty()) return
+        running.forEach {
+            interrupt(it)
+            it.state = Download.Is.Stopped
+            it.perSecond = 0
+        }
+        save()
+    }
+
+    fun pause(d: Download) {
+        if (d.state != Download.Is.Running || d !in list) return
+        interrupt(d)
         d.state = Download.Is.Paused
         save()
     }
@@ -120,45 +144,46 @@ class Downloads(private val browser: Browser) {
         d.attempts.startWriter()
         d.stop = false; d.state = Download.Is.Running
         if (fresh) d.done = 0
+        val stream = DownloadStream(body, d.done)
+        d.stream = stream
         save()
         workers.execute {
-            var count = d.done
             val finished = runCatching {
-                val resolver = context.contentResolver
-                val uri = d.file ?: resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, d.name)
-                    d.type?.substringBefore(';')?.trim()?.takeIf { '/' in it }?.let { put(MediaStore.Downloads.MIME_TYPE, it) }
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                    put(MediaStore.Downloads.IS_PENDING, 1)
-                })!!.also { d.file = it }
-                requireNotNull(resolver.openOutputStream(uri, if (fresh) "wt" else "wa")).use { out ->
-                    body.use { input ->
-                        val part = ByteArray(64 * 1024)
-                        var from = System.nanoTime(); var since = count
-                        while (!d.stop) {
-                            val n = input.read(part)
-                            if (n < 0 || d.stop) break
-                            out.write(part, 0, n); count += n
+                stream.use {
+                    if (d.stop) return@runCatching false
+                    val resolver = context.contentResolver
+                    val uri = d.file ?: resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, d.name)
+                        d.type?.substringBefore(';')?.trim()?.takeIf { '/' in it }?.let { put(MediaStore.Downloads.MIME_TYPE, it) }
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    })!!.also { d.file = it }
+                    requireNotNull(resolver.openOutputStream(uri, if (fresh) "wt" else "wa")).use { out ->
+                        var from = System.nanoTime()
+                        var since = stream.count
+                        val complete = stream.copyTo(out) { count ->
                             val now = System.nanoTime()
                             if (now - from > 500_000_000) {
-                                val speed = (count - since) * 1_000_000_000 / (now - from); from = now; since = count
-                                val seen = count
-                                main.post { d.done = seen; d.perSecond = speed }
+                                val speed = (count - since) * 1_000_000_000 / (now - from)
+                                from = now
+                                since = count
+                                main.post { if (d.stream === stream) { d.done = count; d.perSecond = speed } }
                             }
                         }
+                        if (!complete) return@runCatching false
                     }
+                    if (d.stop) return@runCatching false
+                    check(d.total < 0 || stream.count >= d.total) { "Cut short" }
+                    resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                    true
                 }
-                val end = count
-                if (d.stop) return@runCatching false
-                check(d.total < 0 || end >= d.total) { "Cut short" }
-                resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
-                true
             }
             main.post {
                 val complete = finished.getOrNull() == true
                 val retry = d.attempts.finishWriter(complete)
                 if (d !in list) return@post
-                d.done = count
+                d.stream = null
+                d.done = stream.count
                 if (complete) { d.total = d.done; d.state = Download.Is.Done }
                 else if (!d.stop) d.state = Download.Is.Stopped
                 d.perSecond = 0
@@ -177,8 +202,8 @@ class Downloads(private val browser: Browser) {
 
     /** Takes it off the list. The file itself goes only when [file] is true. */
     fun remove(d: Download, file: Boolean) {
-        d.attempts.cancel()
-        d.stop = true; list.remove(d); save()
+        interrupt(d)
+        list.remove(d); save()
         if (file || d.state != Download.Is.Done) d.file?.let { uri -> workers.execute { runCatching { context.contentResolver.delete(uri, null, null) } } }
     }
 

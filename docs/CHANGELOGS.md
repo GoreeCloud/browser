@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**2026-12-31 — Interrupted Android downloads**
+
+- When Browser observes a lost or replaced filtering or routing connection, it marks running downloads stopped, cancels pending retries and asks the active input streams to close. Reconnecting alone does not resume a transfer.
+- The emulator scenario starts a download, pauses and resumes it, then interrupts protection. It checks the request count, the resume offset and every byte of the completed file. Android results are pending.
+
 **2026-12-31 — Android download retries**
 
 - Pausing or removing a pending download invalidates its resume attempt. Late responses are closed and stale errors cannot stop a newer attempt. A retry waits until the previous writer reports its final byte count.
@@ -78,6 +83,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.13 |
+| Internal document revision | rev.14 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T12:52:13+00:00 |
+| Last edited | 2026-12-31T12:58:52+00:00 |

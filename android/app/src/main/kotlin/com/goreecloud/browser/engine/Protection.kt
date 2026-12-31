@@ -101,16 +101,21 @@ class Protection(private val browser: Browser) {
     }
     private fun mark(what: String) { if (com.goreecloud.browser.BuildConfig.DEBUG || starting) android.util.Log.i("Browser", "Protection $what after ${android.os.SystemClock.elapsedRealtime() - browser.created} ms") }
 
+    private fun revoke() {
+        up = false
+        browser.downloads.connectionLost()
+    }
+
     private fun connect(found: WebExtension) {
         extension = found
         found.setMessageDelegate(object : WebExtension.MessageDelegate {
             override fun onConnect(port: WebExtension.Port) {
-                this@Protection.port = port; connection++; up = false; mark("connected")
+                this@Protection.port = port; connection++; revoke(); mark("connected")
                 port.setDelegate(object : WebExtension.PortDelegate {
                     override fun onPortMessage(message: Any, port: WebExtension.Port) {
                         if (this@Protection.port === port) (message as? JSONObject)?.let(::heard)
                     }
-                    override fun onDisconnect(port: WebExtension.Port) { if (this@Protection.port === port) { this@Protection.port = null; up = false; main.postDelayed(::again, 1_000) } }
+                    override fun onDisconnect(port: WebExtension.Port) { if (this@Protection.port === port) { this@Protection.port = null; revoke(); main.postDelayed(::again, 1_000) } }
                 })
                 tell()
             }

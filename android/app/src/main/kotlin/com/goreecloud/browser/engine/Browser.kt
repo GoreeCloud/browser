@@ -716,11 +716,16 @@ class Browser private constructor(val context: Context) {
             SetGeckoPreference.setIntPref("browser.sessionstore.interval", 1000, PREF_BRANCH_USER))
     }
 
+    private fun routesLost() {
+        requests.routesLost()
+        downloads.connectionLost()
+    }
+
     private fun connect(extension: WebExtension) {
         bindPage = extension.metaData.baseUrl + "bind.html"
         extension.setMessageDelegate(object : WebExtension.MessageDelegate {
             override fun onConnect(port: WebExtension.Port) {
-                requests.routesLost()
+                routesLost()
                 placing.replace(port)
                 port.setDelegate(object : WebExtension.PortDelegate {
                     override fun onPortMessage(message: Any, port: WebExtension.Port) {
@@ -728,7 +733,7 @@ class Browser private constructor(val context: Context) {
                     }
                     override fun onDisconnect(port: WebExtension.Port) {
                         if (!placing.owns(port)) return
-                        requests.routesLost()
+                        routesLost()
                         placing.replace(null)
                     }
                 })

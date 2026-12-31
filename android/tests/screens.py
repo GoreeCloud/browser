@@ -39,6 +39,8 @@ def lib():
 PINNED = """<!doctype html><meta name=viewport content='width=device-width'><title>Pinned</title><body style='margin:0;font:20px sans-serif'><p style='margin:0;background:#fc6'>First line of the page</p>
 <div style='position:fixed;bottom:0;left:0;right:0;background:#c9f;height:40px'>Pinned to the bottom</div>""" + "".join(f"<p>Line {i}</p>" for i in range(1, 80)) + "<p style='background:#3fd'>Last line of the page</p><p style='height:60px'>"
 SIZE, slow = 6_000_000, {"wait": .05, "page": 0}
+transfer_ranges = []
+transfer_delay = .8
 resume_waiting = threading.Event()
 resume_release = threading.Event()
 resume_release.set()
@@ -92,9 +94,14 @@ class Site(http.server.BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers(); self.wfile.write(data); return
-        if self.path == "/file.bin":
+        if self.path in ("/file.bin", "/interrupted.bin"):
+            interrupted = self.path == "/interrupted.bin"
+            filename = "Ridge map.bin" if interrupted else "Cedar map.bin"
             start = int((re.search(r"bytes=(\d+)-", self.headers.get("Range", "")) or [0, 0])[1])
-            held = not resume_release.is_set()
+            if interrupted:
+                with probe_lock:
+                    transfer_ranges.append(start)
+            held = not interrupted and not resume_release.is_set()
             if held:
                 resume_waiting.set()
                 if not resume_release.wait(30):
@@ -102,18 +109,18 @@ class Site(http.server.BaseHTTPRequestHandler):
                     return
             self.send_response(206 if start else 200)
             for k, v in {"Content-Type": "application/octet-stream", "Content-Length": SIZE - start, "ETag": '"one"', "Accept-Ranges": "bytes",
-                         "Content-Disposition": 'attachment; filename="Cedar map.bin"', **({"Content-Range": f"bytes {start}-{SIZE - 1}/{SIZE}"} if start else {})}.items():
+                         "Content-Disposition": f'attachment; filename="{filename}"', **({"Content-Range": f"bytes {start}-{SIZE - 1}/{SIZE}"} if start else {})}.items():
                 self.send_header(k, str(v))
             self.end_headers()
             if held: resume_sent.set()
             try:
                 while start < SIZE:
                     n = min(100_000, SIZE - start)
-                    self.wfile.write(bytes((start + i) % 251 for i in range(n))); start += n; time.sleep(slow["wait"])
+                    self.wfile.write(bytes((start + i) % 251 for i in range(n))); start += n; time.sleep(transfer_delay if interrupted else slow["wait"])
             except OSError:
                 pass
             return
-        body = {"/story": STORY, "/note": NOTE, "/ask": ASK, "/pinned": PINNED, "/shop": SHOP, "/lib": lib() if self.path.startswith("/lib") else "", "/tag.js": "document.title='ad loaded'", "/list.txt": "# A test list\n0.0.0.0 ads.localhost\n0.0.0.0 tracker.example\n", "/key": KEY, "/slow": STORY, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path.split("?")[0])
+        body = {"/transfer": ASK.replace("/file.bin", "/interrupted.bin"), "/story": STORY, "/note": NOTE, "/ask": ASK, "/pinned": PINNED, "/shop": SHOP, "/lib": lib() if self.path.startswith("/lib") else "", "/tag.js": "document.title='ad loaded'", "/list.txt": "# A test list\n0.0.0.0 ads.localhost\n0.0.0.0 tracker.example\n", "/key": KEY, "/slow": STORY, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path.split("?")[0])
         if self.path == "/slow": time.sleep(slow["page"])
         self.send_response(200 if body else 404)
         data = (body or "").encode()
@@ -377,6 +384,54 @@ def trackers():
     tap("trackers blocked here"); check("The list names them", seen("Blocked on this page")); shot("Blocked"); inspect("Blocked"); tap("Close", exact=True)
 
 
+def transfer_status():
+    return next(d for d in control("status")["downloads"] if d["name"] == "Ridge map.bin")
+
+
+def ranges():
+    with probe_lock:
+        return list(transfer_ranges)
+
+
+def start_transfer():
+    global transfer_delay
+    transfer_delay = .8
+    with probe_lock:
+        transfer_ranges.clear()
+    control("open", url=HOME + "/transfer")
+    loaded("/transfer")
+    tap("Get the map")
+    if not seen("Save Ridge map.bin?"):
+        raise RuntimeError("Missing transfer prompt")
+    tap("Save", exact=True)
+    check("The transfer starts before interruption", until(lambda: transfer_status()["done"] > 0, 15))
+    tap("Pause", exact=True)
+    tap("Resume", exact=True)
+    check("A range request is active before interruption",
+          until(lambda: len(ranges()) == 2 and ranges()[1] > 0
+                and transfer_status()["state"] == "Running"
+                and transfer_status()["done"] > ranges()[1], 15))
+
+
+def finish_transfer():
+    global transfer_delay
+    check("Reconnecting does not restart the transfer",
+          transfer_status()["state"] == "Stopped" and len(ranges()) == 2)
+    tap("Menu", exact=True)
+    reach("Downloads")
+    tap("Downloads")
+    offset = transfer_status()["done"]
+    transfer_delay = .01
+    tap("Resume", exact=True)
+    check("Manual resume requests the stopped offset",
+          until(lambda: len(ranges()) == 3 and ranges()[-1] == offset and offset > 0, 12))
+    check("The interrupted transfer finishes", until(lambda: transfer_status()["state"] == "Done", 40))
+    saved = adb("exec-out", "cat '/sdcard/Download/Ridge map.bin'", binary=True)
+    check("The interrupted download matches every byte",
+          saved == (bytes(range(251)) * (SIZE // 251 + 1))[:SIZE], len(saved))
+    back()
+
+
 def interrupted_navigation(epoch):
     """Witness each tab's requests before recovery, after recovery and on explicit retry."""
     down = until(lambda: (s := control("status"))["opened"] >= 0
@@ -384,6 +439,14 @@ def interrupted_navigation(epoch):
     check("Live disconnect revokes browser readiness", down)
     if not down:
         raise RuntimeError("No observed interruption")
+    check("Loss stops the active transfer", until(lambda: transfer_status()["state"] == "Stopped", 8))
+    tap("Resume", exact=True)
+    offset = transfer_status()["done"]
+    time.sleep(1)
+    check("Resume during interruption sends no request and makes no progress",
+          transfer_status()["state"] == "Stopped" and transfer_status()["done"] == offset
+          and len(ranges()) == 2)
+    back()
     probes = [register_probe(uuid.uuid4().hex) for _ in range(2)]
     def quiet():
         return all(probe_count(path) == 0 for pair in probes for path in pair)
@@ -445,6 +508,7 @@ def shield():
     control("shield", guard="localhost"); check("Protected again, the ad is stopped", title("ad stopped"), tab()["title"])
     before = s()["stopped"]; go_("shop?3", private=True); check("Private tabs are protected too", title("ad stopped"), tab()["title"]); time.sleep(1); check("But they are not counted", s()["stopped"] == before, (before, s()["stopped"])); control("close", index=control("status")["selected"])
     control("open", url=f"{HOME}/shop?4&utm_source=mail&fbclid=1&id=7"); loaded("/shop?4"); check("A link is cleaned before the page sees it", tab()["url"].endswith("/shop?4&id=7"), tab()["url"]); check("And counted", until(lambda: s()["cleaned"] >= 1, 8), s()["cleaned"])
+    start_transfer()
     # The phone may end the engine's helper at any time.
     # Every page and helper has a process of the same name, so all of them go at once.
     epoch = s()["readyConnection"]
@@ -474,6 +538,7 @@ def shield():
     check("Protection comes back with rules acknowledged on a new connection",
           until(lambda: s()["readyConnection"] > epoch, 25, .2))
     go_("shop?5"); check("And stops ads again", title("ad stopped"), tab()["title"])
+    finish_transfer()
     control("shield", refresh=True); fresh = until(lambda: all(lists()[i]["checked"] > 0 or lists()[i]["problem"] for i in ("stevenblack", "oisd")), 150, 3)
     check("Steven Black is compared with its maker's", lists()["stevenblack"]["checked"] > 0 and lists()["stevenblack"]["count"] > 50000, lists()["stevenblack"]); print("INFO OISD", lists()["oisd"], flush=True); check("OISD is compared, or its older copy stays", fresh and lists()["oisd"]["count"] > 100000, lists()["oisd"])
     restart(); check("Lists survive a restart", until(lambda: lists()["stevenblack"]["checked"] > 0 and any(i.startswith("own-") for i in lists()), 15), lists()); go_("shop?6"); check("And still stop ads", title("ad stopped"), tab()["title"]); print("INFO start", [l.split("Browser : ")[-1] for l in shell("logcat -d -s Browser:I").splitlines() if " after " in l or "waited" in l][-4:], flush=True)
