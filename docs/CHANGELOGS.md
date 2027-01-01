@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**2027-01-01 — Notices for the built-in protection**
+
+- The license notices of both ad lists and all 25 shared website libraries now travel with Browser, and the licenses page opens them. Eight of the 96 files carried none of their own. A test fails when a library or version is missing.
+
 **2027-01-01 — Android download publication after a process stop**
 
 - A download whose bytes had all arrived is finished after a restart without downloading it again. Before, a stop just after publication left it refusing every Resume.
@@ -113,6 +117,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.22 |
+| Internal document revision | rev.23 |
 | External document version | 1.0.0 |
-| Last edited | 2027-01-01T21:37:12+00:00 |
+| Last edited | 2027-01-01T22:12:03+00:00 |

@@ -283,7 +283,7 @@ internal fun LicensesPage(way: Way) = Sheetless("Thanks and licenses", { way.to(
             Triple("Lite Browser", "Address reading and link cleaning. GPL-3.0-or-later", "https://github.com/GoreeCloud/lite-browser"),
             Triple("Steven Black’s hosts", "A list of ad and tracker addresses. MIT", "https://github.com/StevenBlack/hosts"),
             Triple("OISD", "A list of ad and tracker addresses, by Stephan van Ruth. GPL-3.0", "https://oisd.nl"),
-            Triple("Shared website parts", "jQuery, Bootstrap, React and others, for Local copies. MIT, ISC, BSD and Apache licenses", "https://github.com/GoreeCloud/browser/blob/main/android/app/src/main/assets/extensions/shield/parts/parts.json"),
+            Triple("Shared website parts", "jQuery, Bootstrap, React and others, for Local copies. MIT, ISC, BSD and Apache licenses", "https://github.com/GoreeCloud/browser/blob/main/android/app/src/main/assets/extensions/shield/NOTICES.txt"),
             Triple("Jetpack Compose and AndroidX", "The Android Open Source Project. Apache License 2.0", "https://github.com/androidx/androidx"),
             Triple("Kotlin", "JetBrains. Apache License 2.0", "https://github.com/JetBrains/kotlin"),
             Triple("SnakeYAML and Media3", "Used inside GeckoView. Apache License 2.0", "https://github.com/androidx/media"),

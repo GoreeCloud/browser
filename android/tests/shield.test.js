@@ -123,3 +123,17 @@ test("engine requests require startup rules and a live native connection", async
   assert.equal(request(page).cancel, true, "queued rules cannot revive a disconnected component");
   assert.ok(!messages.some(m => m.type === "ready" && m.generation >= 3));
 });
+
+test("everything carried inside has its maker's notice", () => {
+  const notices = fs.readFileSync(path.join(inside, "NOTICES.txt"), "utf8");
+  const { parts } = JSON.parse(fs.readFileSync(path.join(inside, "parts/parts.json"), "utf8"));
+  const blocks = new Map(notices.split(/^={72}\n(?=[^\n]+\nLicense: )/m).slice(1).map(b => [b.split("\n")[0], b]));
+  for (const id of ["Steven Black's hosts", "OISD"]) assert.ok(blocks.has(id), id);
+  for (const p of parts) {
+    const [, lib, version] = p.name.match(/^(.+?) (\d[\w.-]*)/), block = blocks.get(lib);
+    assert.ok(block, `${lib} has a notice`);
+    assert.ok(block.includes(`License: ${p.license}\n`), `${lib} names its license`);
+    assert.ok(block.match(/^Versions: (.*)$/m)[1].split(", ").includes(version), `${lib} ${version} is listed`);
+    assert.match(block, p.license === "Apache-2.0" ? /Apache License/ : /copyright/i);
+  }
+});

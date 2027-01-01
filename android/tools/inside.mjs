@@ -1,6 +1,7 @@
 // Builds what Browser carries inside for its protection. Run it by hand, look at the result, then commit it:
 //   node android/tools/inside.mjs lists     the first copy of both ad lists
 //   node android/tools/inside.mjs parts     the shared website parts for Local copies
+// After either one, bring shield/NOTICES.txt up to date with the makers' own license texts. A test compares it with parts.json.
 // Every part is checked against the fingerprint that cdnjs publishes. An address is added only when it serves the very same bytes.
 import fs from "node:fs"; import path from "node:path"; import { createHash } from "node:crypto"; import { createRequire } from "node:module"; import net from "node:net";
 net.setDefaultAutoSelectFamilyAttemptTimeout(5000);
