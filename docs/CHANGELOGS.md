@@ -4,6 +4,7 @@
 
 **2026-12-31 — Passkey screens in the Android proof build**
 
+- The passkey tests now interrupt the account chooser and the unlocked list. They reject screens containing nodes from other apps and check both text and accessibility labels for account details.
 - Ignore delayed actions after a passkey prompt closes, loses focus or is replaced. The emulator checks the foreground activity and reads a fresh screen before each tap.
 - Added six simulated scenarios and emulator checks for account selection, saving, missing credentials, interruption, site mismatch and manager locking. The preview app has no simulation or credential provider.
 
@@ -97,6 +98,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.18 |
+| Internal document revision | rev.19 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T18:24:53+00:00 |
+| Last edited | 2027-01-01T02:58:12+00:00 |

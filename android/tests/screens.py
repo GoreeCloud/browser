@@ -401,9 +401,16 @@ def passkey_screen():
         tree = ET.fromstring(xml[start:end + len(b"</hierarchy>")])
     except ET.ParseError:
         return None
-    if not any(n.get("package") == PACKAGE for n in tree.iter("node")):
+    if tree.tag != "hierarchy" or not len(tree) or "text" in tree.attrib or "content-desc" in tree.attrib:
+        return None
+    if any(n.tag != "node" or n.get("package") != PACKAGE for n in tree.iter() if n is not tree):
         return None
     return Node(tree, None)
+
+
+def passkey_words(root):
+    """Check both fields, even when a visible title has an accessibility label."""
+    return " ".join(value for node in root.all() for value in (node.text, node.name) if value)
 
 
 def passkeys():
@@ -426,7 +433,7 @@ def passkeys():
         root = until(ready, 20)
         if not root:
             raise RuntimeError(f"Missing passkey screen: {title}")
-        words = root.words()
+        words = passkey_words(root)
         check("Passkeys: " + title, all(part in words for part in copy) and
               (not hidden or not any(part in words.lower() for part in ("alex", "sam", "@example.test"))))
 
@@ -503,11 +510,26 @@ def passkeys():
         press("Return to Identity")
         press("All scenarios")
 
+    press("Use a passkey")
+    press("Unlock to choose")
+    press("Simulate verification")
+    expect("Choose an account", site, "sam@example.test", hidden=False)
+    interrupt()
+    expect("Request ended", "Return to Identity")
+    press("Return to Identity")
+    press("All scenarios")
+
     press("Dark mode")
     press("Manage passkeys")
     expect("Your passkeys", "Unlock passkeys")
     press("Unlock passkeys")
     expect("Verify on this phone")
+    interrupt()
+    expect("Your passkeys", "Unlock passkeys")
+    press("Unlock passkeys")
+    expect("Verify on this phone")
+    press("Simulate verification")
+    expect("On this phone", site, "alex@example.test", hidden=False)
     interrupt()
     expect("Your passkeys", "Unlock passkeys")
     press("Unlock passkeys")
