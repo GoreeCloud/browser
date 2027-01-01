@@ -45,13 +45,13 @@ Four JVM tests cover the proposed passkey request rules, including 50 misleading
 
 The Android proof build lets testers step through six passkey scenarios with invented accounts. Verification is simulated. Nothing is enrolled or sent to a website.
 
-Five unit tests check range offsets, sizes, validators, full replacements and oversized bodies. A loopback test generated an incorrect partial response and then reconstructed the original 6,000,000 bytes with a correct response. The emulator still needs to confirm that the app preserves the saved offset on refusal and resumes correctly afterward.
+Five unit tests check range offsets, sizes, validators, full replacements and oversized bodies. A loopback test generated an incorrect partial response and then reconstructed the original 6,000,000 bytes with a correct response. The [PR #15 emulator run](https://github.com/GoreeCloud/browser/actions/runs/52970957651) confirmed the saved offset after refusal and verified the completed file. The expanded test also reads the pending file before retry to detect changes that preserve its length.
 
-Four stream tests cover cancellation before reading, cancellation during a read, a blocked read released by close, and exact manual recovery of a partial file. The Android interruption scenario still needs emulator verification.
+Four stream tests cover cancellation before reading, cancellation during a read, a blocked read released by close, and exact manual recovery of a partial file. The [PR #14 emulator run](https://github.com/GoreeCloud/browser/actions/runs/52969011404) verified interruption and explicit recovery of a resumed transfer.
 
 Three native unit tests exercise startup ordering, filtering loss and replacement, and routing loss and replacement. Hosted run 52890204084 at 464f1758 passed 253 screen checks and 30 engine checks. During observed protection loss the regular and private probe pages and their assets stayed idle through reconnect and selection. Explicit retry loaded both pages and assets. Active streams and worker traffic remain unverified.
 
-Five download unit tests cover cancellation, stale callbacks, retry ordering, cancellation while waiting and successful completion. The delayed-response Android test still needs hosted verification.
+Five download unit tests cover cancellation, stale callbacks, retry ordering, cancellation while waiting and successful completion. The [PR #13 emulator run](https://github.com/GoreeCloud/browser/actions/runs/52968214659) verified that a late response did not restart a paused transfer.
 
 **Not there yet**
 
@@ -62,6 +62,6 @@ Five download unit tests cover cancellation, stale callbacks, retry ordering, ca
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.15 |
+| Internal document revision | rev.16 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-31T18:05:30+00:00 |
+| Last edited | 2027-01-01T11:38:20+00:00 |

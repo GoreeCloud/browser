@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**2027-01-01 — Android download recovery tests**
+
+- Each emulator run uses a unique filename. The test compares the paused file with the expected prefix, then checks every byte after a delayed response and a mismatched range before retrying. It still compares all 6,000,000 bytes after completion.
+
 **2026-12-31 — Passkey screens in the Android proof build**
 
 - The passkey tests now interrupt the account chooser and the unlocked list. They reject screens containing nodes from other apps and check both text and accessibility labels for account details.
@@ -15,17 +19,17 @@
 **2026-12-31 — Download integrity on Android**
 
 - A resume response must describe the requested bytes and match the saved file version before Browser appends it. When the original response lacks a strong ETag, Resume requests the whole file again. A full replacement updates its size and ETag.
-- The emulator fixture now returns a range that starts one byte late before a correct retry. Android verification is pending.
+- The emulator fixture now returns a range that starts one byte late before a correct retry. The Android emulator passed the offset and final file checks in PR #15.
 
 **2026-12-31 — Interrupted Android downloads**
 
 - When Browser observes a lost or replaced filtering or routing connection, it marks running downloads stopped, cancels pending retries and asks the active input streams to close. Reconnecting alone does not resume a transfer.
-- The emulator scenario starts a download, pauses and resumes it, then interrupts protection. It checks the request count, the resume offset and every byte of the completed file. Android results are pending.
+- The emulator scenario starts a download, pauses and resumes it, then interrupts protection. It checks the request count, the resume offset and every byte of the completed file. The Android emulator passed this scenario in PR #14.
 
 **2026-12-31 — Android download retries**
 
 - Pausing or removing a pending download invalidates its resume attempt. Late responses are closed and stale errors cannot stop a newer attempt. A retry waits until the previous writer reports its final byte count.
-- The emulator test holds response headers until a second pause, then checks the paused byte count and compares every byte after the final resume. Android results for this change are pending.
+- The emulator test holds response headers until a second pause, then checks the paused byte count and compares every byte after the final resume. The Android emulator passed this scenario in PR #13.
 
 **2026-12-30 — Android navigation during a filtering interruption**
 
@@ -98,6 +102,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.19 |
+| Internal document revision | rev.20 |
 | External document version | 1.0.0 |
-| Last edited | 2027-01-01T02:58:12+00:00 |
+| Last edited | 2027-01-01T11:38:20+00:00 |

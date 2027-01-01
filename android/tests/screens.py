@@ -38,6 +38,7 @@ def lib():
 <script>addEventListener('load',()=>document.title=got.join(', '))</script>"""
 PINNED = """<!doctype html><meta name=viewport content='width=device-width'><title>Pinned</title><body style='margin:0;font:20px sans-serif'><p style='margin:0;background:#fc6'>First line of the page</p>
 <div style='position:fixed;bottom:0;left:0;right:0;background:#c9f;height:40px'>Pinned to the bottom</div>""" + "".join(f"<p>Line {i}</p>" for i in range(1, 80)) + "<p style='background:#3fd'>Last line of the page</p><p style='height:60px'>"
+MAP_NAME = f"Cedar {uuid.uuid4().hex[:10]}.bin"
 SIZE, slow = 6_000_000, {"wait": .05, "page": 0}
 transfer_ranges = []
 transfer_delay = .8
@@ -112,7 +113,7 @@ class Site(http.server.BaseHTTPRequestHandler):
             self.end_headers(); self.wfile.write(data); return
         if self.path in ("/file.bin", "/interrupted.bin"):
             interrupted = self.path == "/interrupted.bin"
-            filename = "Ridge map.bin" if interrupted else "Cedar map.bin"
+            filename = "Ridge map.bin" if interrupted else MAP_NAME
             start = int((re.search(r"bytes=(\d+)-", self.headers.get("Range", "")) or [0, 0])[1])
             if interrupted:
                 with probe_lock:
@@ -342,12 +343,32 @@ def questions():
     shell(f"input tap {link.box[0] + 200} {link.box[1] + int(120 * DENSITY)}"); check("A list opens as a sheet", seen("Pick one")); tap("Long", exact=True); check("The choice arrives", until(lambda: tab()["title"] == "chose Long", 8), tab()["title"])
 
 
+def map_bytes(pending):
+    """Read exactly one file belonging to this emulator run, never an older copy."""
+    if not args.serial.startswith("emulator-") or shell("getprop ro.kernel.qemu").strip() != "1":
+        raise RuntimeError("Download fixtures require an emulator")
+    if not re.fullmatch(r"Cedar [0-9a-f]{10}\.bin", MAP_NAME):
+        raise RuntimeError("Unexpected fixture name")
+    name = (".pending-*-" if pending else "") + f"'{MAP_NAME}'"
+    command = f'set -- /sdcard/Download/{name}; [ "$#" = 1 ] && [ -f "$1" ] && [ ! -L "$1" ] && cat "$1"'
+    result = subprocess.run(["adb", "-s", args.serial, "exec-out", command], capture_output=True, timeout=20)
+    if result.returncode or result.stderr or not result.stdout:
+        raise RuntimeError("Could not read one fixture file")
+    return result.stdout
+
+
 def downloads():
     slow["wait"] = .8
-    tap("Get the map"); check("A download asks first", seen("Save Cedar map.bin?")); shot("Save"); tap("Save", exact=True)
+    tap("Get the map"); check("A download asks first", seen(f"Save {MAP_NAME}?")); shot("Save"); tap("Save", exact=True)
     check("It shows how far it is", seen("%")); tap("Pause", exact=True)
     paused = until(lambda: (d := control("status")["downloads"][0])["state"] == "Paused" and d, 8); time.sleep(2)
     check("Pause stops it", paused and control("status")["downloads"][0]["done"] - paused["done"] < 400_000, paused)
+    expected = (bytes(range(251)) * (SIZE // 251 + 1))[:SIZE]
+    before = map_bytes(pending=True)
+    settled = control("status")["downloads"][0]
+    check("Paused bytes match the fixture up to the recorded offset",
+          settled["state"] == "Paused" and settled["name"] == MAP_NAME and 0 < len(before) == settled["done"] < SIZE
+          and before == expected[:len(before)], len(before))
     # Hold the response headers until the user has paused the new attempt.
     resume_waiting.clear()
     resume_sent.clear()
@@ -366,6 +387,7 @@ def downloads():
     after = control("status")["downloads"][0]
     check("A late response cannot restart a paused download",
           frozen and after["state"] == "Paused" and after["done"] == frozen["done"], after)
+    check("A late response preserves the paused bytes", map_bytes(pending=True) == before)
     wrong_tail_sent.clear()
     wrong_tail.set()
     try:
@@ -374,12 +396,14 @@ def downloads():
         rejected = until(lambda: (d := control("status")["downloads"][0])["state"] == "Stopped" and d, 12)
         check("A mismatched range leaves the partial download at its saved offset",
               rejected and frozen and rejected["done"] == frozen["done"], rejected)
+        preserved = map_bytes(pending=True)
+        check("Rejection preserves every byte before retry", preserved == before, len(preserved))
     finally:
         wrong_tail.clear()
     slow["wait"] = .01; tap("Resume", exact=True)
     check("Resume finishes it", until(lambda: control("status")["downloads"][0]["state"] == "Done", 40), control("status")["downloads"])
-    saved = subprocess.run(["adb", "-s", args.serial, "exec-out", "cat '/sdcard/Download/Cedar map.bin'"], capture_output=True).stdout
-    check("The saved file is complete and right", saved == (bytes(range(251)) * (SIZE // 251 + 1))[:SIZE], len(saved))
+    saved = map_bytes(pending=False)
+    check("The saved file is complete and right", saved == expected, len(saved))
     back()
 
 
