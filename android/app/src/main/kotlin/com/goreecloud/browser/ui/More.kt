@@ -170,13 +170,14 @@ internal fun AiPage(way: Way) {
 private val Answers = listOf(
     "A tab says it is asleep" to "Your phone has room to keep only a few pages awake. Browser saves the rest, with your place and what you typed, and opens them again when you tap them.",
     "I closed something by mistake" to "Open Rewind. Tabs you closed together come back together. Private tabs can’t come back.",
-    "A site looks broken" to "Open the menu and tap Reload. If that doesn’t help, go to Settings, Privacy, and let trackers load for a moment. A few sites need them.",
+    "A site looks broken" to "Open the menu and tap Reload. If that doesn’t help, tap the number in the address bar and turn protection off for that site. It stays on everywhere else.",
     "A site says I’m signed out" to "Cookies were cleared, or the site ended your visit. Signing in again fixes it. In Settings you can choose when cookies are cleared.",
-    "What does the number in the address bar mean?" to "It’s how many trackers the page tried to load and Browser blocked. Tap it to see their names.",
+    "What does the number in the address bar mean?" to "It’s how many ads and trackers the page tried to load and Browser stopped. Tap it to see their names.",
+    "I still see an ad" to "Browser stops everything that comes from known ad companies. An ad that comes from the website itself, like inside many videos, can’t be told apart that way.",
     "A site can’t prove who it is" to "Its certificate is missing, old or wrong. Browser doesn’t open it, because someone could be pretending to be that site. It is usually fixed within a day or two.",
     "A video won’t play" to "Some paid video services check the phone first. When Browser asks, allow protected video for that site.",
     "Where do my downloads go?" to "To your phone’s Downloads folder. If one stops, tap Resume. Browser has to stay open while it saves a file.",
-    "What does Browser send, and to whom?" to "Nothing to GoreeCloud. There are no statistics and no accounts. Websites and your search engine see only what you send them. The engine fetches its tracker and security lists from Mozilla.",
+    "What does Browser send, and to whom?" to "Nothing to GoreeCloud. There are no statistics and no accounts. Websites and your search engine see only what you send them. The engine fetches its tracker and security lists from Mozilla. Once a day Browser asks GitHub and OISD for the newest ad lists. They see your internet address, but not what you visit.",
     "How do I move my bookmarks here?" to "Save them as a file in your other browser. Then open Bookmarks here and tap Bring in a file.",
 )
 
@@ -280,6 +281,9 @@ internal fun LicensesPage(way: Way) = Sheetless("Thanks and licenses", { way.to(
             Triple("GeckoView ${BuildConfig.ENGINE}", "Mozilla. The engine that opens every page. Mozilla Public License 2.0", "https://hg.mozilla.org/releases/mozilla-release"),
             Triple("GoreeCloud UI", "Theme, AI settings and screenshot settings. MIT", "https://github.com/GoreeCloud/gc-ui"),
             Triple("Lite Browser", "Address reading and link cleaning. GPL-3.0-or-later", "https://github.com/GoreeCloud/lite-browser"),
+            Triple("Steven Black’s hosts", "A list of ad and tracker addresses. MIT", "https://github.com/StevenBlack/hosts"),
+            Triple("OISD", "A list of ad and tracker addresses, by Stephan van Ruth. GPL-3.0", "https://oisd.nl"),
+            Triple("Shared website parts", "jQuery, Bootstrap, React and others, for Local copies. MIT, ISC, BSD and Apache licenses", "https://github.com/GoreeCloud/browser/blob/main/android/app/src/main/assets/extensions/shield/NOTICES.txt"),
             Triple("Jetpack Compose and AndroidX", "The Android Open Source Project. Apache License 2.0", "https://github.com/androidx/androidx"),
             Triple("Kotlin", "JetBrains. Apache License 2.0", "https://github.com/JetBrains/kotlin"),
             Triple("SnakeYAML and Media3", "Used inside GeckoView. Apache License 2.0", "https://github.com/androidx/media"),

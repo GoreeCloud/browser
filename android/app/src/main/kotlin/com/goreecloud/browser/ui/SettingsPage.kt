@@ -52,10 +52,10 @@ import kotlin.math.roundToInt
 private class Setting(val find: String, val body: @Composable () -> Unit)
 private class Group(val title: String, val find: String, val all: List<Setting>)
 
-private enum class Tone { Blue, Sky, Gold, Pale }
+internal enum class Tone { Blue, Sky, Gold, Pale }
 
 @Composable
-private fun Tile(glyph: String, tone: Tone) {
+internal fun Tile(glyph: String, tone: Tone) {
     val (bg, fg) = when (tone) {
         Tone.Blue -> (if (look.dark) Color(0xFF24406B) else Navy) to Gold
         Tone.Sky -> Sky to Navy
@@ -66,21 +66,21 @@ private fun Tile(glyph: String, tone: Tone) {
 }
 
 @Composable
-private fun RowScope.Label(title: String, words: String) = Column(Modifier.weight(1f)) {
+internal fun RowScope.Label(title: String, words: String) = Column(Modifier.weight(1f)) {
     Say(title, size = 16.5.sp, weight = FontWeight.SemiBold)
     Say(words, size = 14.sp, color = look.soft)
 }
 
 /** A setting that opens something. */
 @Composable
-private fun Opens(glyph: String, tone: Tone, title: String, words: String, onClick: () -> Unit) = Row(
+internal fun Opens(glyph: String, tone: Tone, title: String, words: String, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 9.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) { Tile(glyph, tone); Label(title, words); Glyph("next", look.soft, 20.dp) }
 
 /** A setting that is on or off. The whole row is the switch. */
 @Composable
-private fun Flips(glyph: String, tone: Tone, title: String, words: String, on: Boolean, onFlip: (Boolean) -> Unit) = Row(
+internal fun Flips(glyph: String, tone: Tone, title: String, words: String, on: Boolean, onFlip: (Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(RoundedCornerShape(20.dp)).toggleable(on, role = Role.Switch, onValueChange = onFlip).padding(vertical = 9.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
@@ -260,7 +260,10 @@ internal fun SettingsPage(way: Way) {
             Setting("forget everything clear delete history") { Opens("rewind", Tone.Blue, "Forget everything", "Clears Rewind and today’s trail") { sheet = "forget" } },
         )),
         Group("Privacy", "private data", listOf(
-            Setting("block trackers ads tracking") { Flips("shield", Tone.Blue, "Block trackers", if (s.blockTrackers) "On every website" else "Trackers can load", s.blockTrackers) { s.blockTrackers = it; b.apply() } },
+            Setting("block trackers ads tracking protection ad blocker steven black oisd lists clean links") {
+                val n = b.protection.week().stopped
+                Opens("shield", Tone.Blue, "Protection", if (!s.blockTrackers) "Ads and trackers can load" else if (n == 0) "Ads, trackers and links" else "%,d stopped this week".format(n)) { way.to(Screen.Protection) }
+            },
             Setting("location gps permission where") { Flips("pin", Tone.Sky, "Location", if (s.askLocation) "Sites have to ask every time" else "Every site is told no", s.askLocation) { s.askLocation = it } },
             Setting("clear cookies leave sign out data last tab") {
                 Flips("cookie", Tone.Gold, "Clear cookies when I leave", "After the last tab closes. Signs you out", s.cookies == CookieChoice.WhenTabsClose) { s.cookies = if (it) CookieChoice.WhenTabsClose else CookieChoice.WhenAsked }
@@ -287,6 +290,13 @@ internal fun SettingsPage(way: Way) {
         Group("More", "", listOf(
             Setting("ai artificial intelligence openrouter server") { Opens("spark", Tone.Gold, "AI", "Off unless you connect your own") { way.to(Screen.Ai) } },
             Setting("downloads files folder") { Opens("down", Tone.Sky, "Downloads", "Saved in your Downloads folder") { way.to(Screen.Downloads) } },
+            Setting("goreecloud labs experiments experimental try new features local copies decentraleyes") {
+                val new = s.labsDot && Experiments.any { it !in s.labsSeen.split(',') }
+                Box {
+                    Opens("flask", Tone.Blue, "GoreeCloud Labs", if (new) "Something new to try" else "Try it before it’s finished") { way.to(Screen.Labs) }
+                    if (new) Box(Modifier.padding(start = 36.dp, top = 8.dp).size(14.dp).background(Gold, CircleShape).border(2.dp, c.bg, CircleShape))
+                }
+            },
             Setting("help answers questions tips") { Opens("help", Tone.Blue, "Help", "Answers, and the tips again") { way.to(Screen.Help) } },
             Setting("report problem suggest idea bug") { Opens("flag", Tone.Gold, "Report or suggest", "You see exactly what is sent") { way.idea = false; way.to(Screen.Report) } },
             Setting("about version update engine license") {
@@ -322,7 +332,7 @@ internal fun SettingsPage(way: Way) {
             found.forEach { (g, all) ->
                 Say(g.title, Modifier.padding(top = 26.dp, bottom = 6.dp).semantics { heading() }, 20.sp, weight = FontWeight.Bold)
                 all.forEachIndexed { i, r ->
-                    if (i > 0 && (g.title == "Privacy" || (g.title == "More" && i < 4))) Line(Modifier.padding(start = 58.dp))
+                    if (i > 0 && (g.title == "Privacy" || (g.title == "More" && i < 5))) Line(Modifier.padding(start = 58.dp))
                     r.body()
                 }
             }

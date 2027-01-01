@@ -30,6 +30,7 @@ import com.goreecloud.browser.core.Moment
 import com.goreecloud.browser.core.Place
 import com.goreecloud.browser.data.LookChoice
 import com.goreecloud.browser.engine.Browser
+import com.goreecloud.browser.engine.Problem
 import com.goreecloud.browser.engine.Tab
 import com.goreecloud.ui.material3.GoreeBehindGlass
 import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
@@ -38,7 +39,7 @@ import com.goreecloud.ui.material3.GoreeScreenshots
 import org.mozilla.geckoview.GeckoView
 import kotlin.math.roundToInt
 
-enum class Screen { Page, Tabs, Rewind, Downloads, Bookmarks, Settings, Ai, Screenshots, Help, Report, About, Licenses }
+enum class Screen { Page, Tabs, Rewind, Downloads, Bookmarks, Settings, Ai, Screenshots, Help, Report, About, Licenses, Protection, Ads, Links, Labs, Local, Parts }
 
 /** Where someone is among Browser's own pages, and what is open over them. */
 class Way(val browser: Browser, val screenshots: GoreeScreenshots) {
@@ -59,6 +60,8 @@ class Way(val browser: Browser, val screenshots: GoreeScreenshots) {
     var step by mutableIntStateOf(1)
     /** The report page is for a suggestion, not a problem. */
     var idea by mutableStateOf(false)
+    /** Where Local copies was opened from, so Back returns there. */
+    var local by mutableStateOf(Screen.Labs)
     /** The moment that Rewind is walking back to, while its animation plays. */
     var turning by mutableStateOf<Moment?>(null)
     /** The view on screen, so a picture can be taken before leaving it. */
@@ -174,6 +177,12 @@ private fun Main(way: Way) {
             Screen.Report -> ReportPage(way)
             Screen.About -> AboutPage(way)
             Screen.Licenses -> LicensesPage(way)
+            Screen.Protection -> ProtectionPage(way)
+            Screen.Ads -> AdsPage(way)
+            Screen.Links -> LinksPage(way)
+            Screen.Labs -> LabsPage(way)
+            Screen.Local -> LocalPage(way)
+            Screen.Parts -> PartsPage(way)
         }
         if (way.typing) AddressPage(way)
         way.turning?.let { TurnBack(way, it) }
@@ -211,6 +220,7 @@ private fun PageArea(way: Way, tab: Tab?) {
     val density = LocalDensity.current
     val shown = way.screen == Screen.Page
     val onPage = tab != null && tab.url.isNotEmpty()
+    val problem = if (b.protection.startupFailed) Problem.protection else tab?.problem
     val finding = way.finding && onPage
     val keys = WindowInsets.ime.getBottom(density) > 0
     val reader = screenReader()
@@ -221,7 +231,7 @@ private fun PageArea(way: Way, tab: Tab?) {
     LaunchedEffect(tab, tab?.url) { way.blocked = false; way.finding = false }
 
     // Both bars step aside together. They stay for a screen reader, which finds its way by what is on screen.
-    val aside = onPage && !b.barShown && tab.problem == null && !finding && !reader
+    val aside = onPage && !b.barShown && problem == null && !finding && !reader
     val gone by animateFloatAsState(if (aside) 1f else 0f, tween(220), label = "bars")
     val topTall = with(density) { TopRoom.roundToPx() }
     val bottomTall = if (keys && !finding) 0 else barHeight
@@ -247,8 +257,8 @@ private fun PageArea(way: Way, tab: Tab?) {
                     if (gone == 0f || gone == 1f) view.post { placed(view) }
                 }
             }
-            tab.problem?.let { ProblemPage(way, tab, it) }
-            if (tab.returned && tab.problem == null) OnlineAgain(tab)
+            problem?.let { ProblemPage(way, tab, it) }
+            if (tab.returned && problem == null) OnlineAgain(tab)
         } else if (tab?.private == true) PrivatePage() else GoreeBehindGlass(Modifier.fillMaxSize()) { if (way.home) HomePage(way) else NewTabPage(way) }
 
         if (!b.fullscreen && !way.typing && gone < 1f) {
@@ -257,7 +267,7 @@ private fun PageArea(way: Way, tab: Tab?) {
                 if (finding) Box(Modifier.aboveButtons().onSizeChanged { barHeight = it.height }.navigationBarsPadding().imePadding().padding(start = 12.dp, end = 12.dp, bottom = 10.dp).widthIn(max = 560.dp)) { FindBar(way, tab) }
                 else if (!keys) Box(Modifier.aboveButtons().onSizeChanged { barHeight = it.height }) { NavBar(way, tab, Modifier.navPlace(), glass = !onPage) }
             }
-            if (shown && onPage && tab.problem == null && !finding && !keys && gone == 0f) Tip(way)
+            if (shown && onPage && problem == null && !finding && !keys && gone == 0f) Tip(way)
         }
     }
 }

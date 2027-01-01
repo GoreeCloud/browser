@@ -14,6 +14,7 @@ class Options(private val json: JSONObject) {
     val sharedStart = json.optBoolean("sharedStart", true)
     val secureDns: String = json.optString("secureDns")
     val testWorkers = json.optBoolean("testWorkers", false)
+    internal val holdShield = BuildConfig.PROOF_CONTROLS && json.optBoolean("holdShield", false)
 
     override fun toString() = json.toString()
 

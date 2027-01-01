@@ -2,6 +2,7 @@ package com.goreecloud.browser
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -50,6 +51,10 @@ class ProofControls : ContentProvider() {
 
     private fun run(method: String, input: JSONObject): JSONObject {
         val app = requireNotNull(context)
+        if (method == "passkeys") {
+            app.startActivity(Intent(app, PasskeyProof::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return JSONObject().put("opened", true)
+        }
         if (method == "options") { Options.write(app, input); return JSONObject().put("saved", true) }
         if (method == "widget") return widget(input.getString("name"), input.getBoolean("night"), input.optString("stop"), input.optString("more"))
         val browser = Browser.get(app)
@@ -59,6 +64,7 @@ class ProofControls : ContentProvider() {
                 browser.open(input.getString("url"), input.optString("space", Options.HOME), input.optBoolean("select", true), input.optBoolean("private"))
                 browser.tabs.filter { it.url.isEmpty() }.let(browser::close)
             }
+            "retry" -> browser.reload()
             "select" -> browser.select(input.getInt("index"))
             "close" -> browser.close(input.getInt("index"))
             "flush" -> browser.flush()
@@ -70,16 +76,31 @@ class ProofControls : ContentProvider() {
                 if (input.has("look")) { look = LookChoice.valueOf(input.getString("look")); browser.apply() }
             }
             "sample" -> sample(browser)
+            "holdPublication" -> browser.downloads.holdNextProofPublication(input.getString("side"))
+            "shield" -> browser.protection.run {
+                if (input.optBoolean("holdNextRules")) holdNextProofRules()
+                if (input.optBoolean("releaseRules")) releaseProofRules()
+                if (input.has("list")) requireNotNull(add(input.getString("list")))
+                if (input.has("drop")) lists.filter { !it.inside }.forEach(::remove)
+                if (input.has("free")) free(input.getString("free"), keep = true)
+                if (input.has("guard")) guard(input.getString("guard"))
+                if (input.has("local")) { browser.settings.localSince = if (input.getBoolean("local")) System.currentTimeMillis() else 0L; tell() }
+                if (input.has("on")) { browser.settings.blockTrackers = input.getBoolean("on"); browser.apply(); tell() }
+                if (input.optBoolean("refresh")) refresh()
+            }
             else -> error("Unknown control")
         }
         return JSONObject()
             .put("version", BuildConfig.VERSION_NAME).put("revision", BuildConfig.REVISION).put("engine", BuildConfig.ENGINE)
             .put("options", browser.options.toString()).put("ready", browser.ready).put("guards", browser.guards)
-            .put("uptime", SystemClock.elapsedRealtime() - browser.created).put("selected", browser.selected)
+            .put("uptime", SystemClock.elapsedRealtime() - browser.created).put("opened", browser.opened).put("selected", browser.selected)
             .put("setup", browser.settings.ready).put("tip", browser.settings.tip).put("visits", browser.visits.size).put("moments", browser.moments.size)
             .put("places", JSONArray(browser.places.map { JSONObject().put("title", it.title).put("url", it.url) })).put("glass", browser.settings.glass)
             .put("text", browser.settings.textPercent).put("days", browser.settings.rewindDays).put("bars", browser.barShown).put("turns", browser.barTurns).put("heard", browser.heard)
+            .put("shield", browser.protection.run { JSONObject().put("up", up).put("startupFailed", startupFailed).put("startupAttempt", attempt).put("readyConnection", readyConnection).put("free", JSONArray(free.map { it.first })).put("stopped", week().stopped).put("cleaned", week().cleaned).put("kept", week().kept)
+                .put("lists", JSONArray(lists.map { l -> JSONObject().put("id", l.id).put("on", on(l)).put("count", states[l.id]?.count ?: -1).put("checked", states[l.id]?.checked ?: -1L).put("problem", states[l.id]?.problem ?: "") })) })
             .put("bookmarks", browser.bookmarks.size).put("downloads", JSONArray(browser.downloads.list.map { JSONObject().put("name", it.name).put("state", it.state.name).put("done", it.done).put("total", it.total) }))
+            .put("publicationHeld", browser.downloads.proofHeld)
             .put("tabs", JSONArray(browser.tabs.map {
                 JSONObject().put("space", it.space).put("url", it.url).put("title", it.title).put("live", it.session != null)
                     .put("placed", it.placed).put("loading", it.loading).put("secure", it.secure).put("private", it.private)
@@ -104,6 +125,9 @@ class ProofControls : ContentProvider() {
         browser.moments = listOf(
             Moment(ago(1), false, "s1", pages), Moment(ago(3), true, "s7", listOf(SavedPage("s7", "Low winter sun", "https://slowlight.example/low"))), Moment(ago(9), false, "s3", pages.drop(1)), Moment(ago(20), false, "s2", pages.drop(2) + pages[1]), Moment(ago(40), true, "s4", pages.take(3)),
         ) + (1..6).map { Moment(now - DAY - it * 60_000L, false, "s2", pages) }
+        val today = browser.protection.today()
+        browser.protection.tally = com.goreecloud.browser.core.Tally(listOf(450, 620, 540, 910, 700, 760, 832).mapIndexed { i, n -> (today - 6 + i) to com.goreecloud.browser.core.Tally.Day(n, listOf(4, 6, 3, 9, 5, 7, 3)[i], listOf(18, 22, 15, 30, 21, 19, 18)[i]) }.toMap())
+        browser.settings.freeSites = "citybus.example ${today - 3}"
         browser.keepPlaces(listOf(Place("Harbor Library", "https://harborlibrary.example/"), Place("Overnight bread", "https://bread.example/"), Place("Bus 14 times", "https://citybus.example/"), Place("Winter bird count", "https://birdcount.example/")))
         browser.bookmarks.clear()
         fun mark(title: String, url: String, folder: String = "") = browser.bookmarks.add(Bookmark("b${browser.bookmarks.size}", title, url, folder, now))
