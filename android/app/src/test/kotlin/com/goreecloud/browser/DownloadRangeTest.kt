@@ -12,6 +12,20 @@ class DownloadRangeTest {
                      status: Int = 206, offset: Long = 4, total: Long = 10, encoding: String? = null) =
         DownloadRange.response(offset, total, tag, status, range, length, etag, encoding)
 
+    @Test fun onlySettledOffsetsSurviveRestart() {
+        val attempts = com.goreecloud.browser.core.DownloadAttempts()
+        attempts.startWriter()
+        assertEquals(0L, attempts.savedOffset(123))
+        attempts.cancel()
+        assertEquals(0L, attempts.savedOffset(456))
+        attempts.finishWriter(false)
+        assertEquals(456L, attempts.savedOffset(456))
+        attempts.startWriter()
+        assertEquals(0L, attempts.savedOffset(789))
+        attempts.finishWriter(true)
+        assertEquals(900L, attempts.savedOffset(900))
+    }
+
     @Test fun acceptsOnlyTheRequestedTail() {
         assertEquals(DownloadRange(4, 10, tag), tail())
         assertEquals(tail(), tail(length = null, total = -1))

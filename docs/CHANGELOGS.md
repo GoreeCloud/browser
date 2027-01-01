@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**2027-01-01 — Android download recovery after a process stop**
+
+- Manual Resume reuses the original pending file after an interrupted write. This costs a full transfer when the writer could not save a final count. Settled pauses still support validated range requests. This change does not locate or remove old orphaned files.
+
 **2027-01-01 — Android download recovery tests**
 
 - Each emulator run uses a unique filename. The test compares the paused file with the expected prefix, then checks every byte after a delayed response and a mismatched range before retrying. It still compares all 6,000,000 bytes after completion.
@@ -102,6 +106,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.20 |
+| Internal document revision | rev.21 |
 | External document version | 1.0.0 |
-| Last edited | 2027-01-01T11:38:20+00:00 |
+| Last edited | 2027-01-01T17:59:22+00:00 |

@@ -24,7 +24,9 @@ import org.mozilla.geckoview.WebRequest
 import org.mozilla.geckoview.WebResponse
 import java.io.InputStream
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class Download(val id: String, val name: String, val url: String, val type: String?, val private: Boolean, val at: Long) {
     enum class Is { Running, Paused, Stopped, Done }
@@ -153,6 +155,40 @@ class Downloads(private val browser: Browser) {
         }, { if (d.attempts.claim(attempt)) { d.state = Download.Is.Stopped; save() } })
     }
 
+    // Never truncate an already published file after a crash between publication and save().
+    private fun pending(uri: Uri): Boolean {
+        val column = MediaStore.Downloads.IS_PENDING
+        return context.contentResolver.query(uri, arrayOf(column), null, null, null)?.use {
+            it.count == 1 && it.moveToFirst() && !it.isNull(0) && it.getInt(0) == 1
+        } == true
+    }
+
+    // Called on a worker. Shelf coalesces writes, so verify the encrypted record on its
+    // own queue before writing any bytes. A private transfer never enters Shelf.
+    private fun remember(d: Download, uri: Uri): Boolean {
+        val saved = CompletableFuture<Boolean>()
+        main.post {
+            if (d !in list) {
+                saved.complete(false)
+                return@post
+            }
+            d.file = uri
+            if (d.private) {
+                saved.complete(true)
+                return@post
+            }
+            save()
+            browser.shelf.run {
+                saved.complete(runCatching {
+                    JSONArray(browser.shelf.text(NAME) ?: "[]").objects().any {
+                        it.optString("id") == d.id && it.optString("file") == uri.toString()
+                    }
+                }.getOrDefault(false))
+            }
+        }
+        return saved.get(10, TimeUnit.SECONDS)
+    }
+
     private fun run(d: Download, body: InputStream, fresh: Boolean) {
         d.attempts.startWriter()
         d.stop = false; d.state = Download.Is.Running
@@ -170,7 +206,10 @@ class Downloads(private val browser: Browser) {
                         d.type?.substringBefore(';')?.trim()?.takeIf { '/' in it }?.let { put(MediaStore.Downloads.MIME_TYPE, it) }
                         put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
                         put(MediaStore.Downloads.IS_PENDING, 1)
-                    })!!.also { d.file = it }
+                    })!!
+                    check(pending(uri)) { "Download is no longer pending" }
+                    check(remember(d, uri)) { "Download destination was not saved" }
+                    if (d.stop) return@runCatching false
                     if (!fresh) {
                         val stored = resolver.openFileDescriptor(uri, "r")?.use { it.statSize }
                         check(stored == stream.count) { "Partial file size changed" }
@@ -191,7 +230,7 @@ class Downloads(private val browser: Browser) {
                     }
                     if (d.stop) return@runCatching false
                     check(d.total < 0 || stream.count == d.total) { "Cut short" }
-                    resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                    check(resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null) == 1)
                     true
                 }
             }
@@ -221,7 +260,7 @@ class Downloads(private val browser: Browser) {
     fun remove(d: Download, file: Boolean) {
         interrupt(d)
         list.remove(d); save()
-        if (file || d.state != Download.Is.Done) d.file?.let { uri -> workers.execute { runCatching { context.contentResolver.delete(uri, null, null) } } }
+        if (file || d.state != Download.Is.Done) d.file?.let { uri -> workers.execute { runCatching { if (file || pending(uri)) context.contentResolver.delete(uri, null, null) } } }
     }
 
     private fun header(r: WebResponse, name: String) = r.headers.entries.find { it.key.equals(name, true) }?.value
@@ -230,7 +269,7 @@ class Downloads(private val browser: Browser) {
     private fun save() {
         val rows = list.filterNot { it.private }.take(200).map {
             JSONObject().put("id", it.id).put("name", it.name).put("url", it.url).put("type", it.type).put("at", it.at)
-                .put("done", it.done).put("total", it.total).put("mark", it.mark).put("file", it.file?.toString()).put("state", it.state.name)
+                .put("done", it.attempts.savedOffset(it.done)).put("total", it.total).put("mark", it.mark).put("file", it.file?.toString()).put("state", it.state.name)
         }
         browser.shelf.write(NAME) { JSONArray(rows).toString().toByteArray() }
     }

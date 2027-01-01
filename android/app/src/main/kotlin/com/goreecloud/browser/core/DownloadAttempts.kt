@@ -20,6 +20,10 @@ internal class DownloadAttempts {
         return true
     }
 
+    // Live progress can be ahead of or behind storage. Only a closed writer owns
+    // a resumable offset. After a crash, request a full response in the same row.
+    fun savedOffset(done: Long): Long = if (writing) 0L else done
+
     fun startWriter() {
         check(!writing && pending == null)
         writing = true
