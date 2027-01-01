@@ -76,6 +76,7 @@ class ProofControls : ContentProvider() {
                 if (input.has("look")) { look = LookChoice.valueOf(input.getString("look")); browser.apply() }
             }
             "sample" -> sample(browser)
+            "holdPublication" -> browser.downloads.holdNextProofPublication(input.getString("side"))
             "shield" -> browser.protection.run {
                 if (input.optBoolean("holdNextRules")) holdNextProofRules()
                 if (input.optBoolean("releaseRules")) releaseProofRules()
@@ -99,6 +100,7 @@ class ProofControls : ContentProvider() {
             .put("shield", browser.protection.run { JSONObject().put("up", up).put("startupFailed", startupFailed).put("startupAttempt", attempt).put("readyConnection", readyConnection).put("free", JSONArray(free.map { it.first })).put("stopped", week().stopped).put("cleaned", week().cleaned).put("kept", week().kept)
                 .put("lists", JSONArray(lists.map { l -> JSONObject().put("id", l.id).put("on", on(l)).put("count", states[l.id]?.count ?: -1).put("checked", states[l.id]?.checked ?: -1L).put("problem", states[l.id]?.problem ?: "") })) })
             .put("bookmarks", browser.bookmarks.size).put("downloads", JSONArray(browser.downloads.list.map { JSONObject().put("name", it.name).put("state", it.state.name).put("done", it.done).put("total", it.total) }))
+            .put("publicationHeld", browser.downloads.proofHeld)
             .put("tabs", JSONArray(browser.tabs.map {
                 JSONObject().put("space", it.space).put("url", it.url).put("title", it.title).put("live", it.session != null)
                     .put("placed", it.placed).put("loading", it.loading).put("secure", it.secure).put("private", it.private)

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**2027-01-01 — Android download publication after a process stop**
+
+- A download whose bytes had all arrived is finished after a restart without downloading it again. Before, a stop just after publication left it refusing every Resume.
+- Resume no longer fails forever when the partial file was removed or has a different size than its record. The first Resume notices and drops the offset, the second requests the whole file.
+- A pause at the last byte no longer leads to a range request that servers refuse.
+- Android 10 is asked for pending files explicitly. Without this the check added for interrupted transfers would have refused every download there. This is based on the platform documentation and was not run on Android 10.
+
 **2027-01-01 — Android download recovery after a process stop**
 
 - Manual Resume reuses the original pending file after an interrupted write. This costs a full transfer when the writer could not save a final count. Settled pauses still support validated range requests. This change does not locate or remove old orphaned files.
@@ -106,6 +113,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.21 |
+| Internal document revision | rev.22 |
 | External document version | 1.0.0 |
-| Last edited | 2027-01-01T17:59:22+00:00 |
+| Last edited | 2027-01-01T21:37:12+00:00 |
