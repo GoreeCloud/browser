@@ -17,7 +17,7 @@ It is free and open source. There are no ads, trackers, paid features or built-i
 | **Sealed Spaces** | Separate sign-ins, cookies and website storage, with a test you can run yourself |
 | **Engine Age** | The browser tells you when its web engine is getting old |
 
-Also built in: bookmarks, passwords, sync, search, tab manager, proxy manager, DNS manager and themes. Each is first-party and open source.
+See [implemented features](docs/IMPLEMENTED%20FEATURES.md) for current support and [planned features](docs/PLANNED%20FEATURES.md) for upcoming work.
 
 ## How it is built
 
@@ -42,6 +42,8 @@ Looking for one website as its own app? That is [Lite Browser](https://github.co
 
 ## Running your own
 
+Android passkeys are still in development. Use another sign-in method. The [passkey simulation](docs/ARCHITECTURE.md) runs only in the Android proof build.
+
 Browser needs no server. If you use sync, search or other services with it, they are your own. No GoreeCloud address, account or key is a default. In Settings you can enter the address of your own GoreeCloud Search.
 
 ## License
@@ -51,8 +53,8 @@ Browser needs no server. If you use sync, search or other services with it, they
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.5 |
+| Internal document revision | rev.6 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-28T23:25:42+00:00 |
+| Last edited | 2027-01-01T22:08:39+00:00 |
 
 **Native capabilities, not extensions:** No extension platform or third-party extension compatibility is planned or required for release. See [planned features](docs/PLANNED%20FEATURES.md).

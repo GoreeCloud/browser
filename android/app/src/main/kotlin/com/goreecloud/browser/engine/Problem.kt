@@ -10,6 +10,7 @@ class Problem(val kind: Kind, val title: String, val words: String, val advice: 
     enum class Kind { Unsafe, Offline, Lost, Stopped }
 
     companion object {
+        val protection = Problem(Kind.Lost, "Protection isn’t ready", "Browser hasn’t opened this page because its protection rules aren’t ready.", "Try again to get protection ready. Your tabs stay here.", "")
         val stopped = Problem(Kind.Stopped, "This page stopped", "It used too much memory or hit a fault. Nothing else was affected.", "Your place on the page is saved.", "")
 
         fun of(e: WebRequestError, site: String, online: Boolean): Problem {

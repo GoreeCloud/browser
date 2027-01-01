@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Loading fixture</title>
+<style>button { width: 95%; height: 80px; font-size: 20px } body.opening #alternate { display: none }</style>
+<button id="authenticateWebAuthnButton"><svg width="16" height="16" aria-hidden="true"></svg>Try a passkey</button>
+<div id="opening" hidden data-passkey="Waiting" data-password="Password" data-app="Done">
+  <svg width="100" height="104" aria-hidden="true"></svg><span id="opening-said"></span>
+</div>
+<p id="noPasskey" hidden data-again="/identity/retry">Try again</p>
+<form id="webauth"><input id="error" type="hidden"></form>
+<button id="alternate">Use password</button>
+<script type="module" src="scenario.js"></script>

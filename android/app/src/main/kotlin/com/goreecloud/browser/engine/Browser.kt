@@ -97,12 +97,18 @@ class Browser private constructor(val context: Context) {
 
     val guards = JSONObject()
     val created = SystemClock.elapsedRealtime()
-    var ready = false
+    private val requests = RequestGate { protection.readyConnection.takeIf { protection.up } }
+    internal val connection get() = requests.current
+    val ready get() = connection != null
+    /** How long the first page had to wait for the engine's parts, in milliseconds. */
+    var opened = -1L
         private set
 
     private val main = Handler(Looper.getMainLooper())
     private val waiting = mutableListOf<() -> Unit>()
-    private val placing = mutableMapOf<String, () -> Unit>()
+    private val placing = SpaceBindings<WebExtension.Port> {
+        protection.readyConnection.takeIf { protection.up }
+    }
     private var bindPage: String? = null
     private val once = context.getSharedPreferences("once", Context.MODE_PRIVATE)
     private var rough = false
@@ -131,6 +137,7 @@ class Browser private constructor(val context: Context) {
         }
         .build())
     val downloads: Downloads
+    val protection = Protection(this)
     private val storage get() = runtime.storageController
 
     init {
@@ -141,6 +148,7 @@ class Browser private constructor(val context: Context) {
         forgetOnce()
         watchNetwork()
         quiet()
+        protection.start(::releaseStartup)
         if (guarded) guard() else if (once.getBoolean("guarded", false)) unguard() else begin()
         current?.let(::wake)
     }
@@ -184,6 +192,11 @@ class Browser private constructor(val context: Context) {
     /** Opens what was typed or tapped in the tab on screen. */
     fun go(address: String) {
         val tab = current ?: return Unit.also { open(address) }
+        if (requests.interrupted && tab.url.isNotEmpty()) {
+            // Keep the current document and its form intact. Retry only the intended address.
+            open(address, tab.space, private = tab.private)
+            return
+        }
         tab.problem = null
         barShown = true
         val session = tab.session
@@ -222,7 +235,7 @@ class Browser private constructor(val context: Context) {
         saveMoments()
         for (tab in gone) {
             asks.filter { it.tab === tab }.forEach { asks.remove(it); it.refuse() }
-            placing.remove(tab.id)
+            placing.cancel(tab.id)
             tab.session?.close(); tab.session = null
             if (!tab.private) shelf.remove("t-${tab.id}")
         }
@@ -235,19 +248,23 @@ class Browser private constructor(val context: Context) {
     }
 
     fun reload() {
+        if (protection.startupFailed) protection.retryStartup()
+        if (requests.interrupted) return
         val tab = current ?: return
+        if (tab.problem === Problem.protection && !ready) return
         tab.problem = null
+        changed()
         tab.session?.takeIf { tab.placed }?.let { if (it.isOpen) it.reload() } ?: wake(tab)
         tab.session?.setActive(true)
     }
-    fun back(): Boolean = current?.takeIf { it.canGoBack }?.session?.goBack()?.let { true } ?: false
-    fun forward() { current?.session?.goForward() }
+    fun back(): Boolean = current?.takeIf { ready && it.placed && it.canGoBack }?.session?.goBack()?.let { true } ?: false
+    fun forward() { current?.takeIf { ready && it.placed }?.session?.goForward() }
 
     fun desktop(on: Boolean) {
         val tab = current ?: return
         tab.desktop = on
         tab.session?.settings?.apply { userAgentMode = agent(on); viewportMode = viewport(on) }
-        tab.session?.reload()
+        if (ready && tab.placed) tab.session?.reload()
         changed()
     }
     private fun agent(desktop: Boolean) = if (desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
@@ -255,10 +272,15 @@ class Browser private constructor(val context: Context) {
 
     /** Opens a session, tells the engine its Space when that matters, and only then loads the page. */
     private fun wake(tab: Tab) {
-        if (tab.session != null || tab.url.isEmpty()) return
+        if (tab.session != null || tab.url.isEmpty() || tab.problem === Problem.protection) return
+        if (requests.interrupted) {
+            tab.problem = Problem.protection
+            changed()
+            return
+        }
         val session = GeckoSession(GeckoSessionSettings.Builder()
             .usePrivateMode(tab.private).contextId(tab.space.takeIf { it != Options.HOME }).suspendMediaWhenInactive(true)
-            .userAgentMode(agent(tab.desktop)).viewportMode(viewport(tab.desktop)).useTrackingProtection(true).build())
+            .userAgentMode(agent(tab.desktop)).viewportMode(viewport(tab.desktop)).useTrackingProtection(!protection.isFree(tab.url)).build())
         listen(tab, session)
         tab.placed = false
         tab.painted = false
@@ -273,7 +295,21 @@ class Browser private constructor(val context: Context) {
         val place = {
             if (tab.session !== session) Unit
             else if (!guarded) load()
-            else { placing[tab.id] = load; session.loadUri("$bindPage#${tab.space}/${tab.id}") }
+            else {
+                val key = placing.request(tab.id) { accepted ->
+                    if (tab.session === session) {
+                        if (accepted && ready) load()
+                        else {
+                            tab.session = null
+                            tab.loading = false
+                            tab.problem = Problem.protection
+                            changed()
+                            session.close()
+                        }
+                    }
+                }
+                session.loadUri("$bindPage#${tab.space}/$key")
+            }
         }
         if (ready) place() else waiting.add(place)
     }
@@ -294,7 +330,10 @@ class Browser private constructor(val context: Context) {
             override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) { tab.canGoForward = canGoForward }
 
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> {
+                if (session !== tab.session || !ready) return GeckoResult.deny()
                 val own = !tab.placed && bindPage != null && request.uri.startsWith("$bindPage#")
+                if (!tab.placed && !own && request.uri != "about:blank") return GeckoResult.deny()
+                if (tab.placed && Pages.isWeb(request.uri)) protection.mind(tab, request.uri)
                 if (Pages.allowed(request.uri) || own) return GeckoResult.allow()
                 // A link for another app opens there only after a tap, and only the kinds everyone knows.
                 if (request.hasUserGesture && request.uri.substringBefore(':').lowercase() in setOf("mailto", "tel", "sms", "geo"))
@@ -304,7 +343,7 @@ class Browser private constructor(val context: Context) {
 
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
                 // A new window becomes a tab in the same Space.
-                if (Pages.allowed(uri)) open(uri, tab.space, private = tab.private)
+                if (ready && session === tab.session && tab.placed && Pages.allowed(uri)) open(uri, tab.space, private = tab.private)
                 return null
             }
 
@@ -346,6 +385,8 @@ class Browser private constructor(val context: Context) {
             override fun onKill(session: GeckoSession) = gone(null)
             override fun onCrash(session: GeckoSession) = gone(Problem.stopped)
             private fun gone(problem: Problem?) {
+                if (tab.session !== session) return
+                placing.cancel(tab.id)
                 asks.filter { it.tab === tab }.forEach { asks.remove(it) }
                 session.close()
                 tab.session = null; tab.placed = false; tab.loading = false; tab.problem = problem
@@ -356,7 +397,9 @@ class Browser private constructor(val context: Context) {
         session.contentBlockingDelegate = object : ContentBlocking.Delegate {
             override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) {
                 val site = Pages.site(event.uri)
-                if (event.isBlocking && site !in tab.blocked && tab.blocked.size < 200) tab.blocked.add(site)
+                if (!event.isBlocking) return
+                protection.stopped(tab, site)
+                if (!tab.private) protection.count(com.goreecloud.browser.core.Tally.Day(stopped = 1))
             }
         }
         session.scrollDelegate = object : GeckoSession.ScrollDelegate {
@@ -485,8 +528,9 @@ class Browser private constructor(val context: Context) {
     private fun saveBookmarks() { val list = bookmarks.toList(); shelf.write(BOOKMARKS) { Bookmarks.write(list).toByteArray() } }
 
     /** Shares an address without the parts that only follow people around. */
+    fun tidy(url: String) = if (!Pages.isWeb(url)) url else (if (settings.skipBetween) CleanLinks.direct(url) else url).let { if (settings.cleanShare) CleanLinks.clean(it) else it }
     fun share(text: String) {
-        val clean = if (Pages.isWeb(text)) CleanLinks.clean(text) else text
+        val clean = tidy(text)
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, clean), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
@@ -562,6 +606,7 @@ class Browser private constructor(val context: Context) {
         val kept = tabs.filterNot { it.private }
         val list = JSONArray(kept.map {
             JSONObject().put("id", it.id).put("space", it.space).put("url", it.url).put("title", it.title)
+                .put("retryProtection", it.problem === Problem.protection)
                 .put("state", it.state).put("form", it.form).put("desktop", it.desktop)
         })
         val index = kept.indexOf(current).takeIf { it >= 0 } ?: kept.lastIndex
@@ -579,6 +624,7 @@ class Browser private constructor(val context: Context) {
                 val space = json.optString("space", Options.HOME)
                 if (options.spaces.has(space)) tabs.add(Tab(json.getString("id"), false, space).also {
                     it.url = json.getString("url"); it.title = json.optString("title"); it.state = json.optString("state").ifEmpty { null }
+                    if (json.optBoolean("retryProtection")) it.problem = Problem.protection
                     it.form = json.optBoolean("form"); it.desktop = json.optBoolean("desktop")
                 })
             }
@@ -645,7 +691,18 @@ class Browser private constructor(val context: Context) {
         }, { failed(it) })
     }
 
-    private fun begin() { ready = true; waiting.toList().also { waiting.clear() }.forEach { it() } }
+    /** Pages open from here on, once protection is in place too. */
+    private fun begin() {
+        requests.routesReady()
+        releaseStartup()
+    }
+
+    private fun releaseStartup() {
+        if (!requests.startOnce()) return
+        opened = SystemClock.elapsedRealtime() - created
+        android.util.Log.i("Browser", "The first page waited $opened ms")
+        waiting.toList().also { waiting.clear() }.forEach { it() }
+    }
 
     /** Turns off what the engine would fetch for itself and Browser has no use for. Tracker lists still come from Mozilla. */
     @OptIn(ExperimentalGeckoViewApi::class)
@@ -659,23 +716,36 @@ class Browser private constructor(val context: Context) {
             SetGeckoPreference.setIntPref("browser.sessionstore.interval", 1000, PREF_BRANCH_USER))
     }
 
+    private fun routesLost() {
+        requests.routesLost()
+        downloads.connectionLost()
+    }
+
     private fun connect(extension: WebExtension) {
         bindPage = extension.metaData.baseUrl + "bind.html"
         extension.setMessageDelegate(object : WebExtension.MessageDelegate {
             override fun onConnect(port: WebExtension.Port) {
+                routesLost()
+                placing.replace(port)
                 port.setDelegate(object : WebExtension.PortDelegate {
-                    override fun onPortMessage(message: Any, port: WebExtension.Port) = heard(message as JSONObject)
-                    override fun onDisconnect(port: WebExtension.Port) { ready = false }
+                    override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                        if (placing.owns(port) && message is JSONObject) heard(port, message)
+                    }
+                    override fun onDisconnect(port: WebExtension.Port) {
+                        if (!placing.owns(port)) return
+                        routesLost()
+                        placing.replace(null)
+                    }
                 })
                 port.postMessage(JSONObject().put("type", "spaces").put("spaces", options.spaces))
             }
         }, "browser")
     }
 
-    private fun heard(message: JSONObject) {
-        when (message.getString("type")) {
+    private fun heard(port: WebExtension.Port, message: JSONObject) {
+        when (message.optString("type")) {
             "ready" -> begin()
-            "bound" -> placing.remove(message.getString("key"))?.let { if (message.getBoolean("ok")) it() }
+            "bound" -> placing.answer(port, message.optString("key"), message.opt("ok") == true)
         }
     }
 

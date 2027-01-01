@@ -3,7 +3,7 @@
   python3 screens.py --serial emulator-5582 --apk app-x86_64-proof.apk --shots out
 Emulator only. It changes settings such as the text size and turns the network off for a moment.
 """
-import argparse, base64, http.server, json, pathlib, re, subprocess, sys, threading, time, xml.etree.ElementTree as ET
+import argparse, base64, hashlib, http.server, json, pathlib, re, subprocess, sys, threading, time, uuid, xml.etree.ElementTree as ET
 
 PACKAGE = "com.goreecloud.browser.proof"
 PORT = 8111
@@ -25,9 +25,51 @@ NOTE = """<!doctype html><meta name=viewport content='width=device-width'><title
 KEY = """<!doctype html><meta name=viewport content='width=device-width'><title>passkey</title><body style='font:20px sans-serif'>
 <button style='height:80px;width:90%' onclick="try{navigator.credentials.get({publicKey:{challenge:new Uint8Array(32),timeout:60000}}).then(()=>say('used'),e=>say('refused'))}catch(e){say('refused')}">Continue with a passkey</button>
 <script>function say(t){document.title=t+(window.PublicKeyCredential?', offered':', not offered')}</script>"""
+# "ads.localhost" is this computer too, so the only thing that can stop it is a list.
+SHOP = """<!doctype html><meta name=viewport content='width=device-width'><title>shop</title><h1>Shop</h1><script>function t(x){document.title=x}</script>
+<script src="http://ads.localhost:%d/tag.js" onerror="t('ad stopped')"></script><p>Boots</p>""" % PORT
+def lib():
+    """Two ways websites ask for a shared part: plainly, and with a fingerprint the engine must agree with."""
+    inside = pathlib.Path(__file__).parent.parent / "app/src/main/assets/extensions/shield/parts"; where = "code.jquery.com/jquery-3.7.1.min.js"
+    part = next(p for p in json.loads((inside / "parts.json").read_text())["parts"] if where in p["at"]); print_ = base64.b64encode(hashlib.sha256((inside / part["file"]).read_bytes()).digest()).decode()
+    return f"""<!doctype html><meta name=viewport content='width=device-width'><title>lib</title><h1>Library</h1><script>var got=[]</script>
+<script src="https://{where}" onload="got.push('plain '+jQuery.fn.jquery);jQuery=undefined" onerror="got.push('plain failed')"></script>
+<script src="https://{where}?2" integrity="sha256-{print_}" crossorigin="anonymous" onload="got.push('checked '+jQuery.fn.jquery)" onerror="got.push('checked failed')"></script>
+<script>addEventListener('load',()=>document.title=got.join(', '))</script>"""
 PINNED = """<!doctype html><meta name=viewport content='width=device-width'><title>Pinned</title><body style='margin:0;font:20px sans-serif'><p style='margin:0;background:#fc6'>First line of the page</p>
 <div style='position:fixed;bottom:0;left:0;right:0;background:#c9f;height:40px'>Pinned to the bottom</div>""" + "".join(f"<p>Line {i}</p>" for i in range(1, 80)) + "<p style='background:#3fd'>Last line of the page</p><p style='height:60px'>"
+MAP_NAME = f"Cedar {uuid.uuid4().hex[:10]}.bin"
 SIZE, slow = 6_000_000, {"wait": .05, "page": 0}
+transfer_ranges = []
+transfer_delay = .8
+resume_waiting = threading.Event()
+resume_release = threading.Event()
+resume_release.set()
+resume_sent = threading.Event()
+wrong_tail = threading.Event()
+wrong_tail_sent = threading.Event()
+probe_requests = {}
+probe_lock = threading.Lock()
+
+
+def probe_count(path):
+    with probe_lock:
+        return probe_requests.get(path, 0)
+
+
+def register_probe(token):
+    assert re.fullmatch(r"[0-9a-f]{32}", token)
+    paths = f"/startup-probe?{token}", f"/startup-asset?{token}"
+    with probe_lock:
+        assert not any(p in probe_requests for p in paths)
+        probe_requests.update(dict.fromkeys(paths, 0))
+    return paths
+
+
+def remove_probe(*paths):
+    with probe_lock:
+        for path in paths:
+            probe_requests.pop(path, None)
 
 
 class Site(http.server.BaseHTTPRequestHandler):
@@ -36,21 +78,70 @@ class Site(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_): pass
 
     def do_GET(self):
-        if self.path == "/file.bin":
+        route = self.path.split("?", 1)[0]
+        if route in ("/identity/fallback.html", "/identity/scenario.js", "/identity/opening.js",
+                     "/identity/unanswered.js", "/identity/retry"):
+            body = (b"<!doctype html><title>Retry started</title>" if route == "/identity/retry" else
+                    (pathlib.Path(__file__).parent / route[1:]).read_bytes())
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript" if route.endswith(".js") else "text/html")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'none'")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith(("/startup-probe?", "/startup-asset?")):
+            token = self.path.split("?", 1)[1]
+            if not re.fullmatch(r"[0-9a-f]{32}", token):
+                self.send_error(400); return
+            with probe_lock:
+                known = self.path in probe_requests
+                if known: probe_requests[self.path] += 1
+            if not known:
+                self.send_error(404); return
+            if self.path.startswith("/startup-probe?"):
+                body = f"<title>startup pending</title><script src='/startup-asset?{token}'></script>"
+            else:
+                body = "document.title='startup control loaded'"
+            data = body.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript" if self.path.startswith("/startup-asset?") else "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers(); self.wfile.write(data); return
+        if self.path in ("/file.bin", "/interrupted.bin"):
+            interrupted = self.path == "/interrupted.bin"
+            filename = "Ridge map.bin" if interrupted else MAP_NAME
             start = int((re.search(r"bytes=(\d+)-", self.headers.get("Range", "")) or [0, 0])[1])
+            if interrupted:
+                with probe_lock:
+                    transfer_ranges.append(start)
+            held = not interrupted and not resume_release.is_set()
+            if held:
+                resume_waiting.set()
+                if not resume_release.wait(30):
+                    self.send_error(504)
+                    return
+            if not interrupted and wrong_tail.is_set() and 0 < start < SIZE - 1:
+                # Valid tail of the same file, but it skips one byte of the requested interval.
+                start += 1
+                wrong_tail_sent.set()
             self.send_response(206 if start else 200)
             for k, v in {"Content-Type": "application/octet-stream", "Content-Length": SIZE - start, "ETag": '"one"', "Accept-Ranges": "bytes",
-                         "Content-Disposition": 'attachment; filename="Cedar map.bin"', **({"Content-Range": f"bytes {start}-{SIZE - 1}/{SIZE}"} if start else {})}.items():
+                         "Content-Disposition": f'attachment; filename="{filename}"', **({"Content-Range": f"bytes {start}-{SIZE - 1}/{SIZE}"} if start else {})}.items():
                 self.send_header(k, str(v))
             self.end_headers()
+            if held: resume_sent.set()
             try:
                 while start < SIZE:
                     n = min(100_000, SIZE - start)
-                    self.wfile.write(bytes((start + i) % 251 for i in range(n))); start += n; time.sleep(slow["wait"])
+                    self.wfile.write(bytes((start + i) % 251 for i in range(n))); start += n; time.sleep(transfer_delay if interrupted else slow["wait"])
             except OSError:
                 pass
             return
-        body = {"/story": STORY, "/note": NOTE, "/ask": ASK, "/pinned": PINNED, "/key": KEY, "/slow": STORY, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path.split("?")[0])
+        body = {"/transfer": ASK.replace("/file.bin", "/interrupted.bin"), "/story": STORY, "/note": NOTE, "/ask": ASK, "/pinned": PINNED, "/shop": SHOP, "/lib": lib() if self.path.startswith("/lib") else "", "/tag.js": "document.title='ad loaded'", "/list.txt": "# A test list\n0.0.0.0 ads.localhost\n0.0.0.0 tracker.example\n", "/key": KEY, "/slow": STORY, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path.split("?")[0])
         if self.path == "/slow": time.sleep(slow["page"])
         self.send_response(200 if body else 404)
         data = (body or "").encode()
@@ -252,17 +343,257 @@ def questions():
     shell(f"input tap {link.box[0] + 200} {link.box[1] + int(120 * DENSITY)}"); check("A list opens as a sheet", seen("Pick one")); tap("Long", exact=True); check("The choice arrives", until(lambda: tab()["title"] == "chose Long", 8), tab()["title"])
 
 
+def map_bytes(pending):
+    """Read exactly one file belonging to this emulator run, never an older copy."""
+    if not args.serial.startswith("emulator-") or shell("getprop ro.kernel.qemu").strip() != "1":
+        raise RuntimeError("Download fixtures require an emulator")
+    if not re.fullmatch(r"Cedar [0-9a-f]{10}\.bin", MAP_NAME):
+        raise RuntimeError("Unexpected fixture name")
+    name = (".pending-*-" if pending else "") + f"'{MAP_NAME}'"
+    command = f'set -- /sdcard/Download/{name}; [ "$#" = 1 ] && [ -f "$1" ] && [ ! -L "$1" ] && cat "$1"'
+    result = subprocess.run(["adb", "-s", args.serial, "exec-out", command], capture_output=True, timeout=20)
+    if result.returncode or result.stderr or not result.stdout:
+        raise RuntimeError("Could not read one fixture file")
+    return result.stdout
+
+
 def downloads():
     slow["wait"] = .8
-    tap("Get the map"); check("A download asks first", seen("Save Cedar map.bin?")); shot("Save"); tap("Save", exact=True)
+    tap("Get the map"); check("A download asks first", seen(f"Save {MAP_NAME}?")); shot("Save"); tap("Save", exact=True)
     check("It shows how far it is", seen("%")); tap("Pause", exact=True)
     paused = until(lambda: (d := control("status")["downloads"][0])["state"] == "Paused" and d, 8); time.sleep(2)
     check("Pause stops it", paused and control("status")["downloads"][0]["done"] - paused["done"] < 400_000, paused)
+    expected = (bytes(range(251)) * (SIZE // 251 + 1))[:SIZE]
+    before = map_bytes(pending=True)
+    settled = control("status")["downloads"][0]
+    check("Paused bytes match the fixture up to the recorded offset",
+          settled["state"] == "Paused" and settled["name"] == MAP_NAME and 0 < len(before) == settled["done"] < SIZE
+          and before == expected[:len(before)], len(before))
+    # Hold the response headers until the user has paused the new attempt.
+    resume_waiting.clear()
+    resume_sent.clear()
+    resume_release.clear()
+    try:
+        tap("Resume", exact=True)
+        if not resume_waiting.wait(15):
+            raise RuntimeError("The resume request never reached the fixture")
+        tap("Pause", exact=True)
+        frozen = until(lambda: (d := control("status")["downloads"][0])["state"] == "Paused" and d, 8)
+        check("Pause takes effect while the resume response is pending", frozen)
+    finally:
+        resume_release.set()
+    check("The fixture sent the delayed response", resume_sent.wait(10))
+    time.sleep(2)
+    after = control("status")["downloads"][0]
+    check("A late response cannot restart a paused download",
+          frozen and after["state"] == "Paused" and after["done"] == frozen["done"], after)
+    check("A late response preserves the paused bytes", map_bytes(pending=True) == before)
+    wrong_tail_sent.clear()
+    wrong_tail.set()
+    try:
+        tap("Resume", exact=True)
+        check("The fixture received a partial request", wrong_tail_sent.wait(10))
+        rejected = until(lambda: (d := control("status")["downloads"][0])["state"] == "Stopped" and d, 12)
+        check("A mismatched range leaves the partial download at its saved offset",
+              rejected and frozen and rejected["done"] == frozen["done"], rejected)
+        preserved = map_bytes(pending=True)
+        check("Rejection preserves every byte before retry", preserved == before, len(preserved))
+    finally:
+        wrong_tail.clear()
     slow["wait"] = .01; tap("Resume", exact=True)
     check("Resume finishes it", until(lambda: control("status")["downloads"][0]["state"] == "Done", 40), control("status")["downloads"])
-    saved = subprocess.run(["adb", "-s", args.serial, "exec-out", "cat '/sdcard/Download/Cedar map.bin'"], capture_output=True).stdout
-    check("The saved file is complete and right", len(saved) == SIZE and all(saved[i] == i % 251 for i in range(0, SIZE, 997)), len(saved))
+    saved = map_bytes(pending=False)
+    check("The saved file is complete and right", saved == expected, len(saved))
     back()
+
+
+def passkey_focus():
+    return f"{PACKAGE}/com.goreecloud.browser.PasskeyProof" in shell("dumpsys window | grep mCurrentFocus")
+
+
+def passkey_screen():
+    """Read only a new hierarchy from this invocation, never a shared file on the device."""
+    if not passkey_focus():
+        return None
+    result = subprocess.run(["adb", "-s", args.serial, "exec-out", "uiautomator", "dump", "/dev/tty"],
+                            capture_output=True, timeout=20)
+    xml = result.stdout
+    start, end = xml.find(b"<hierarchy"), xml.find(b"</hierarchy>")
+    if result.returncode or start < 0 or end < start or not passkey_focus():
+        return None
+    try:
+        tree = ET.fromstring(xml[start:end + len(b"</hierarchy>")])
+    except ET.ParseError:
+        return None
+    if tree.tag != "hierarchy" or not len(tree) or "text" in tree.attrib or "content-desc" in tree.attrib:
+        return None
+    if any(n.tag != "node" or n.get("package") != PACKAGE for n in tree.iter() if n is not tree):
+        return None
+    return Node(tree, None)
+
+
+def passkey_words(root):
+    """Check both fields, even when a visible title has an accessibility label."""
+    return " ".join(value for node in root.all() for value in (node.text, node.name) if value)
+
+
+def passkeys():
+    """Drive the isolated Compose simulation, never a credential provider."""
+    if shell("getprop ro.kernel.qemu").strip() != "1":
+        raise RuntimeError("Passkey scenarios require an emulator")
+    control("passkeys")
+    site = "identity.example.test"
+
+    def visible(label):
+        root = passkey_screen()
+        if root:
+            return next((n for n in root.all() if n.el.get("package") == PACKAGE and
+                         label in (n.text, n.name) and n.enabled), None)
+
+    def expect(title, *copy, hidden=True):
+        def ready():
+            root = passkey_screen()
+            return root if root and find(title, root, exact=True) else None
+        root = until(ready, 20)
+        if not root:
+            raise RuntimeError(f"Missing passkey screen: {title}")
+        words = passkey_words(root)
+        check("Passkeys: " + title, all(part in words for part in copy) and
+              (not hidden or not any(part in words.lower() for part in ("alex", "sam", "@example.test"))))
+
+    def press(label):
+        node = until(lambda: visible(label), 12)
+        if not node or not passkey_focus():
+            raise RuntimeError(f"Passkey action unavailable: {label}")
+        left, top, right, bottom = node.box
+        if right <= left or bottom <= top:
+            raise RuntimeError(f"Empty passkey target: {label}")
+        shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+        time.sleep(.5)
+
+    def interrupt():
+        # Relaunching the singleTask main activity would discard the proof above it.
+        shell("am start -W -a android.settings.SETTINGS")
+        if "com.android.settings" not in shell("dumpsys window | grep mCurrentFocus"):
+            raise RuntimeError("Settings did not take focus")
+        back()
+        if not until(passkey_focus, 8):
+            raise RuntimeError("Passkey proof did not regain focus")
+
+    expect("Passkey simulation", "Manage passkeys")
+    press("Use a passkey")
+    expect("Use a passkey?", site)
+    shot("Passkey-use")
+    press("Unlock to choose")
+    expect("Verify on this phone", site)
+    press("Simulate verification")
+    expect("Choose an account", site, "alex@example.test", "sam@example.test", hidden=False)
+    press("Alex")
+    expect("Sign in as Alex?", site, "alex@example.test", hidden=False)
+    press("Choose another account")
+    press("Sam")
+    expect("Sign in as Sam?", site, "sam@example.test", hidden=False)
+    press("Use passkey")
+    expect("Back to Identity", "sent nothing")
+    press("All scenarios")
+    press("Save a passkey")
+    expect("Save a passkey?", site, "on this phone only", "lose your phone", hidden=False)
+    press("Save on this phone")
+    expect("Verify on this phone", site)
+    press("Simulate verification")
+    expect("Passkey preview complete", "confirmation", "No key was created")
+    press("All scenarios")
+    for option, title in (("No saved passkey", "No passkey here"), ("Request ended", "Request ended"),
+                          ("Site mismatch", "Request blocked")):
+        press(option)
+        expect(title, "Return to Identity")
+        press("Return to Identity")
+        expect("GoreeCloud Identity", "Use a password")
+        press("All scenarios")
+
+    press("Use a passkey")
+    press("Unlock to choose")
+    press("Simulate verification")
+    press("Sam")
+    expect("Sign in as Sam?", site, hidden=False)
+    interrupt()
+    expect("Request ended", "Return to Identity")
+    press("Return to Identity")
+    press("Continue with a passkey")
+    expect("Use a passkey?", site)
+    press("Cancel")
+    press("Use a password")
+    expect("Password sign-in", "never asks for a password")
+    press("All scenarios")
+    for scenario, start in (("Use a passkey", "Unlock to choose"), ("Save a passkey", "Save on this phone")):
+        press(scenario)
+        press(start)
+        expect("Verify on this phone", site)
+        interrupt()
+        expect("Request ended", "Return to Identity")
+        press("Return to Identity")
+        press("All scenarios")
+
+    press("Use a passkey")
+    press("Unlock to choose")
+    press("Simulate verification")
+    expect("Choose an account", site, "sam@example.test", hidden=False)
+    interrupt()
+    expect("Request ended", "Return to Identity")
+    press("Return to Identity")
+    press("All scenarios")
+
+    press("Dark mode")
+    press("Manage passkeys")
+    expect("Your passkeys", "Unlock passkeys")
+    press("Unlock passkeys")
+    expect("Verify on this phone")
+    interrupt()
+    expect("Your passkeys", "Unlock passkeys")
+    press("Unlock passkeys")
+    expect("Verify on this phone")
+    press("Simulate verification")
+    expect("On this phone", site, "alex@example.test", hidden=False)
+    interrupt()
+    expect("Your passkeys", "Unlock passkeys")
+    press("Unlock passkeys")
+    expect("Verify on this phone")
+    press("Simulate verification")
+    expect("On this phone", site, "alex@example.test", hidden=False)
+    press("Alex")
+    expect("Alex’s passkey", site, "alex@example.test", hidden=False)
+    shot("Passkey-detail-dark")
+    interrupt()
+    expect("Your passkeys", "Unlock passkeys")
+    press("Unlock passkeys")
+    press("Cancel")
+    expect("Your passkeys", "Unlock passkeys")
+    press("Close simulation")
+    press("Exit simulation")
+
+
+def identity_fallback():
+    for mode in ("get", "create", "silent"):
+        url = f"{HOME}/identity/fallback.html?{mode}"
+        try:
+            control("open", url=url, private=mode == "create")
+            loaded(url)
+            if not until(lambda: tab().get("title") == "Fixture ready", 5):
+                raise RuntimeError("Identity fixture failed to load")
+            tap("Try a passkey")
+            if mode == "silent":
+                check("Identity recovers from silence", until(lambda: tab().get("title") == "Retry available", 12))
+                tap("Try a passkey")
+                check("A second press restarts Identity", until(lambda: tab().get("title") == "Retry started", 8))
+            else:
+                check(f"Identity recovers after {mode}", until(lambda: tab().get("title") == "Refused", 4))
+                tap("Use password")
+                check(f"Password option works after {mode}", until(lambda: tab().get("title") == "Password available", 5))
+        finally:
+            state = control("status")
+            index = state["selected"]
+            if index >= 0 and state["tabs"][index]["url"] in (url, HOME + "/identity/retry"):
+                control("close", index=index)
 
 
 def private():
@@ -296,6 +627,232 @@ def trackers():
     tap("trackers blocked here"); check("The list names them", seen("Blocked on this page")); shot("Blocked"); inspect("Blocked"); tap("Close", exact=True)
 
 
+def transfer_status():
+    return next(d for d in control("status")["downloads"] if d["name"] == "Ridge map.bin")
+
+
+def ranges():
+    with probe_lock:
+        return list(transfer_ranges)
+
+
+def start_transfer():
+    global transfer_delay
+    transfer_delay = .8
+    with probe_lock:
+        transfer_ranges.clear()
+    control("open", url=HOME + "/transfer")
+    loaded("/transfer")
+    tap("Get the map")
+    if not seen("Save Ridge map.bin?"):
+        raise RuntimeError("Missing transfer prompt")
+    tap("Save", exact=True)
+    check("The transfer starts before interruption", until(lambda: transfer_status()["done"] > 0, 15))
+    tap("Pause", exact=True)
+    tap("Resume", exact=True)
+    check("A range request is active before interruption",
+          until(lambda: len(ranges()) == 2 and ranges()[1] > 0
+                and transfer_status()["state"] == "Running"
+                and transfer_status()["done"] > ranges()[1], 15))
+
+
+def finish_transfer():
+    global transfer_delay
+    check("Reconnecting does not restart the transfer",
+          transfer_status()["state"] == "Stopped" and len(ranges()) == 2)
+    tap("Menu", exact=True)
+    reach("Downloads")
+    tap("Downloads")
+    offset = transfer_status()["done"]
+    transfer_delay = .01
+    tap("Resume", exact=True)
+    check("Manual resume requests the stopped offset",
+          until(lambda: len(ranges()) == 3 and ranges()[-1] == offset and offset > 0, 12))
+    check("The interrupted transfer finishes", until(lambda: transfer_status()["state"] == "Done", 40))
+    saved = adb("exec-out", "cat '/sdcard/Download/Ridge map.bin'", binary=True)
+    check("The interrupted download matches every byte",
+          saved == (bytes(range(251)) * (SIZE // 251 + 1))[:SIZE], len(saved))
+    back()
+
+
+def interrupted_navigation(epoch):
+    """Witness each tab's requests before recovery, after recovery and on explicit retry."""
+    down = until(lambda: (s := control("status"))["opened"] >= 0
+                 and not s["ready"] and not s["shield"]["up"], 20, .25)
+    check("Live disconnect revokes browser readiness", down)
+    if not down:
+        raise RuntimeError("No observed interruption")
+    check("Loss stops the active transfer", until(lambda: transfer_status()["state"] == "Stopped", 8))
+    tap("Resume", exact=True)
+    offset = transfer_status()["done"]
+    time.sleep(1)
+    check("Resume during interruption sends no request and makes no progress",
+          transfer_status()["state"] == "Stopped" and transfer_status()["done"] == offset
+          and len(ranges()) == 2)
+    back()
+    probes = [register_probe(uuid.uuid4().hex) for _ in range(2)]
+    def quiet():
+        return all(probe_count(path) == 0 for pair in probes for path in pair)
+    try:
+        for private, (page, _) in zip((False, True), probes):
+            control("open", url=HOME + page, private=private)
+            t = tab()
+            check(("Private" if private else "Regular") + " navigation waits for manual retry",
+                  t["url"] == HOME + page and t["private"] == private
+                  and not t["live"] and not t["placed"] and "Protection isn’t ready" in t["problem"])
+        time.sleep(1)
+        state = control("status")
+        check("Neither page nor asset arrived during the interruption",
+              not state["ready"] and not state["shield"]["up"] and quiet())
+        control("shield", releaseRules=True)
+        recovered = until(lambda: (s := control("status"))["ready"] and s["shield"]["up"]
+                          and s["shield"]["readyConnection"] > epoch, 30, .25)
+        check("A fresh rule acknowledgement restores native readiness", recovered)
+        if not recovered:
+            raise RuntimeError("No fresh acknowledgement")
+        time.sleep(1)
+        check("Reconnection did not replay either navigation", quiet())
+        for page, asset in probes:
+            tabs = control("status")["tabs"]
+            index = next(i for i, t in enumerate(tabs) if t["url"] == HOME + page)
+            control("select", index=index)
+            t = tab()
+            check("Selection alone does not retry the " + ("private" if t["private"] else "regular") + " page",
+                  not t["live"] and probe_count(page) == probe_count(asset) == 0)
+            control("retry")
+            check(("Private" if t["private"] else "Regular") + " retry loads both page and asset",
+                  until(lambda: probe_count(page) > 0 and probe_count(asset) > 0
+                        and tab().get("title") == "startup control loaded", 35, .5))
+    finally:
+        try:
+            urls = {HOME + page for page, _ in probes}
+            tabs = control("status")["tabs"]
+            for index in reversed(range(len(tabs))):
+                if tabs[index]["url"] in urls:
+                    control("close", index=index)
+        finally:
+            for pair in probes:
+                remove_probe(*pair)
+
+
+def shield():
+    """Ad blocker, clean links, sites left out, and Local copies from GoreeCloud Labs."""
+    s = lambda: control("status")["shield"]; lists = lambda: {l["id"]: l for l in s()["lists"]}; title = lambda want, seconds=20: until(lambda: want in tab().get("title", ""), seconds, .5)
+    go_ = lambda path, **k: (control("open", url=f"{HOME}/{path}", **k), loaded(f"/{path}"))
+    check("Protection is running, with both lists from inside", s()["up"] and lists()["stevenblack"]["count"] > 50000 and lists()["oisd"]["count"] > 100000, s())
+    go_("shop?1"); check("Without a rule for it, the test ad loads", title("ad loaded"), tab()["title"])
+    # Settings, Protection, Ads and trackers, Add a list
+    tap("Menu", exact=True); tap("Settings", exact=True); tap("Find a setting"); shell("input text protection"); time.sleep(1); keyboard_away(); tap("Protection", exact=True); check("Protection opens", seen("Something not working?")); shot("Protection-real"); inspect("Protection")
+    tap("Ads and trackers", exact=True); seen("Block ads and trackers"); shot("Ads-real"); reach("Add a list"); tap("Add a list", exact=True); check("A list can be added", seen("Browser reads lists of names")); inspect("Add a list")
+    tap("https://"); shell(f"input text http://localhost:{PORT}/list.txt"); time.sleep(.6); shot("AddList"); keyboard_away(); tap("Add it", exact=True)
+    own = until(lambda: next((l for i, l in lists().items() if i.startswith("own-") and l["count"] > 0), None), 20); check("The new list is read", own and own["count"] == 2, lists()); check("And shown", seen("Updated today")); shot("AdsOwn"); inspect("Ads and trackers"); back(); back(); back(); back() if not find("Menu", exact=True) else None
+    before = s()["stopped"]; go_("shop?2"); check("The ad is stopped", title("ad stopped"), tab()["title"]); check("The page counts it", until(lambda: tab()["blocked"] == 1, 8), tab()); check("So does the week", until(lambda: s()["stopped"] == before + 1, 8), (before, s()["stopped"]))
+    tap("ads and trackers blocked here"); check("The page names it", seen("ads.localhost")); shot("BlockedOne"); inspect("Blocked on this page"); tap("Something not working?"); check("One tap leaves this site out", title("ad loaded"), (tab()["title"], s()["free"])); check("And is remembered", s()["free"] == ["localhost"], s()["free"])
+    control("shield", guard="localhost"); check("Protected again, the ad is stopped", title("ad stopped"), tab()["title"])
+    before = s()["stopped"]; go_("shop?3", private=True); check("Private tabs are protected too", title("ad stopped"), tab()["title"]); time.sleep(1); check("But they are not counted", s()["stopped"] == before, (before, s()["stopped"])); control("close", index=control("status")["selected"])
+    control("open", url=f"{HOME}/shop?4&utm_source=mail&fbclid=1&id=7"); loaded("/shop?4"); check("A link is cleaned before the page sees it", tab()["url"].endswith("/shop?4&id=7"), tab()["url"]); check("And counted", until(lambda: s()["cleaned"] >= 1, 8), s()["cleaned"])
+    start_transfer()
+    # The phone may end the engine's helper at any time.
+    # Every page and helper has a process of the same name, so all of them go at once.
+    epoch = s()["readyConnection"]
+    check("Protection acknowledged rules before the interruption", epoch > 0, epoch)
+    def child_pids():
+        table = subprocess.run(["adb", "-s", args.serial, "shell", "ps -A -o PID,NAME"],
+                               capture_output=True, timeout=15, check=True).stdout.decode()
+        if not table.splitlines() or table.splitlines()[0].split() != ["PID", "NAME"]:
+            raise RuntimeError("Could not read the Android process table")
+        return {l.split()[0] for l in table.splitlines()[1:]
+                if PACKAGE in l and "GeckoChildProc" in l and l.split()[0].isdigit()}
+    control("shield", holdNextRules=True)
+    try:
+        kids = child_pids()
+        check("The helper processes were found", bool(kids), sorted(kids))
+        if kids:
+            killed = subprocess.run(["adb", "-s", args.serial, "shell", "kill -9 " + " ".join(sorted(kids))],
+                                    capture_output=True, timeout=15)
+            check("The phone accepts the process termination", killed.returncode == 0,
+                  killed.stderr.decode(errors="replace"))
+            check("The phone ends the helper processes", until(lambda: kids.isdisjoint(child_pids()), 8, .2), sorted(kids))
+        interrupted_navigation(epoch)
+    finally:
+        control("shield", releaseRules=True)
+    # A new port can reconnect between polls. Require a new acknowledged connection,
+    # not merely an existing true 'up' flag or observation of a brief false value.
+    check("Protection comes back with rules acknowledged on a new connection",
+          until(lambda: s()["readyConnection"] > epoch, 25, .2))
+    go_("shop?5"); check("And stops ads again", title("ad stopped"), tab()["title"])
+    finish_transfer()
+    control("shield", refresh=True); fresh = until(lambda: all(lists()[i]["checked"] > 0 or lists()[i]["problem"] for i in ("stevenblack", "oisd")), 150, 3)
+    check("Steven Black is compared with its maker's", lists()["stevenblack"]["checked"] > 0 and lists()["stevenblack"]["count"] > 50000, lists()["stevenblack"]); print("INFO OISD", lists()["oisd"], flush=True); check("OISD is compared, or its older copy stays", fresh and lists()["oisd"]["count"] > 100000, lists()["oisd"])
+    restart(); check("Lists survive a restart", until(lambda: lists()["stevenblack"]["checked"] > 0 and any(i.startswith("own-") for i in lists()), 15), lists()); go_("shop?6"); check("And still stop ads", title("ad stopped"), tab()["title"]); print("INFO start", [l.split("Browser : ")[-1] for l in shell("logcat -d -s Browser:I").splitlines() if " after " in l or "waited" in l][-4:], flush=True)
+    # The very first page after a sudden stop is protected too: it never opens before the lists are there.
+    first = []
+    for i in range(3):
+        shell(f"am force-stop {PACKAGE}"); shell(f"am start -W -n {PACKAGE}/com.goreecloud.browser.MainActivity -a android.intent.action.VIEW -d '{HOME}/shop?first{i}'"); first.append(until(lambda: f"first{i}" in tab().get("url", "") and tab()["title"].startswith("ad ") and tab()["title"], 40))
+    check("Even the first page after a start is protected", first == ["ad stopped"] * 3, first)
+    # GoreeCloud Labs: nothing is on by itself.
+    tap("Menu", exact=True); tap("Settings", exact=True); reach("Something new to try"); check("Labs shows that there is something new", find("Something new to try")); tap("GoreeCloud Labs", exact=True); seen("Local copies"); check("Every experiment starts off", find("Off", exact=True) and not find("Turn all of them off")); shot("Labs-real"); inspect("GoreeCloud Labs")
+    tap("Local copies"); reach("Turn all of them off"); check("One tap turns it on", find("Turn all of them off")); shot("LabsOn"); shell("input swipe 500 700 500 1500 250"); time.sleep(1); tap("How it works"); check("It explains itself", seen("Many websites load the same parts")); shot("Local-real"); inspect("Local copies"); reach("What is kept"); tap("What is kept", exact=True); check("Every part is listed", seen("angular 1.8.3")); shot("Parts"); inspect("What is kept"); back(); back(); back(); back() if not find("Menu", exact=True) else None
+    kept = s()["kept"]; shell("svc wifi disable; svc data disable"); time.sleep(5); go_("lib?1"); check("Shared parts work without any internet", title("plain 3.7.1"), tab()["title"]); check("Also when the page checks their fingerprint", title("checked 3.7.1", 5), tab()["title"]); check("They are counted", until(lambda: s()["kept"] >= kept + 1, 8), (kept, s()["kept"])); shell("svc wifi enable; svc data enable"); time.sleep(8)
+    control("shield", local=False, drop=True); check("An own list can be removed", until(lambda: not any(i.startswith("own-") for i in lists()), 8), lists()); go_("shop?7"); check("Then its addresses load again", title("ad loaded"), tab()["title"])
+
+
+def startup_gate():
+    """A real loopback server witnesses denial, timeout, retry and positive control."""
+    prior = control("status")
+    old = json.loads(prior["options"])
+    control("settings", ready=True, tip=0)
+    page, asset = register_probe(uuid.uuid4().hex)
+    try:
+        control("options", **{**old, "holdShield": True})
+        shell(f"am force-stop {PACKAGE}")
+        shell(f"am start -W -n {PACKAGE}/com.goreecloud.browser.MainActivity -a android.intent.action.VIEW -d '{HOME}{page}'")
+        waiting = until(lambda: (s := control("status"))["shield"]["startupFailed"] and s, 35, .5)
+        check("Withheld rules reach the startup timeout", waiting is not None)
+        if waiting is None:
+            raise RuntimeError("Startup did not reach the injected failure")
+        selected = waiting["tabs"][waiting["selected"]] if waiting["selected"] >= 0 else {}
+        check("Startup timeout does not release the pending page",
+              not waiting["ready"] and waiting["opened"] == -1 and not waiting["shield"]["up"]
+              and page in selected.get("url", "") and not selected.get("placed"))
+        check("No main-page or subresource request reached the server before timeout",
+              probe_count(page) == probe_count(asset) == 0)
+        clear_way()
+        check("Startup failure explains why the page was not opened", seen("Protection isn’t ready"))
+        check("A first-use tip does not cover the startup failure", not find("Tip 1 of 4"))
+        shot("ProtectionStartupFailure"); inspect("Protection startup failure")
+        tap("Try again", exact=True)
+        second = until(lambda: (s := control("status"))["shield"]["startupAttempt"] > waiting["shield"]["startupAttempt"]
+                       and s["shield"]["startupFailed"] and s, 35, .5)
+        check("Retry with rules still missing remains closed", second is not None and not second["ready"]
+              and probe_count(page) == probe_count(asset) == 0)
+        if second is None:
+            raise RuntimeError("Retry did not reach the injected failure")
+        control("shield", releaseRules=True)
+        tap("Try again", exact=True)
+        recovered = until(lambda: (s := control("status"))["ready"] and s["shield"]["up"]
+                          and s["shield"]["startupAttempt"] > second["shield"]["startupAttempt"]
+                          and s["shield"]["readyConnection"] > 0 and s, 35, .5)
+        check("Retry acknowledges rules and releases startup", recovered is not None)
+        check("Positive control loads the same pending page and its asset",
+              until(lambda: probe_count(page) > 0 and probe_count(asset) > 0
+                    and tab().get("title") == "startup control loaded", 40, .5))
+        check("Successful retry clears the startup error",
+              not control("status")["shield"]["startupFailed"])
+    finally:
+        # A proof-only fault must not affect the next test, even if an assertion or UI action fails.
+        try:
+            control("options", **old)
+            control("settings", ready=prior["setup"], tip=prior["tip"])
+            # Remove only the disposable fixture tab, never another tab.
+            tabs = control("status")["tabs"]
+            for index in reversed(range(len(tabs))):
+                if tabs[index]["url"] == HOME + page: control("close", index=index)
+            restart()
+        finally:
+            remove_probe(page, asset)
+
+
 def own_pages(mode):
     """Every page of Browser's own, with the drawings' sample content."""
     shell(f"cmd uimode night {'yes' if mode == 'dark' else 'no'}"); time.sleep(1.5)
@@ -313,8 +870,16 @@ def own_pages(mode):
         tap("Menu", exact=True); tap(item, exact=True); check(f"{item} opens, {mode}", seen(there)); shot(f"{item}-{mode}"); inspect(f"{item}, {mode}")
         if item != "Settings": back()
     for i in range(1, 5): shell("input swipe 500 1900 500 700 600"); time.sleep(1); shot(f"Settings{i}-{mode}"); inspect(f"Settings, part {i + 1}, {mode}")
+
     for item, there in (("Off unless you connect", "OpenRouter"), ("Other screenshots", "Allow until I leave"), ("Answers, and the tips", "What do you need?"), ("You see exactly what is sent", "What went wrong?"), ("About Browser", "Engine age")):
         reach(item); tap(item); check(f"{item} opens, {mode}", seen(there)); shot(f"{item.split()[0].strip(',')}-{mode}"); inspect(f"{item}, {mode}"); back()
+    back(); tap("Menu", exact=True); tap("Settings", exact=True)
+    for item, there in (("stopped this week", "Something not working?"), ("Try it before", "Tell me about new ones")):
+        reach(item); tap(item); check(f"{item} opens, {mode}", seen(there)); shot(f"{'Protection' if 'week' in item else 'Labs'}-{mode}"); inspect(f"{item}, {mode}")
+        if "week" in item:
+            for name, words in (("Ads and trackers", "Block ads and trackers"), ("Clean links", "Skip the middleman")): tap(name, exact=True); check(f"{name} opens, {mode}", seen(words)); shot(f"{name.split()[0]}-{mode}"); inspect(f"{name}, {mode}"); back()
+        else: tap("How it works"); check(f"Local copies opens, {mode}", seen("Many websites load")); shot(f"Local-{mode}"); inspect(f"Local copies, {mode}"); back()
+        back()
     back()
 
 
@@ -477,7 +1042,7 @@ def main():
     args = p.parse_args()
     if not args.serial.startswith("emulator-"): sys.exit("Emulator only")
     pathlib.Path(args.shots).mkdir(exist_ok=True, parents=True)
-    threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Site).serve_forever, daemon=True).start()
+    threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Site).serve_forever, daemon=True).start()
     adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
     shell("settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; cmd uimode night no; svc wifi enable; svc data enable")
     DENSITY = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
@@ -486,8 +1051,8 @@ def main():
     if args.apk: print(adb("install", "-r", "--user", "0", args.apk, timeout=600).strip())
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     restart()
-    steps = [setup, browse, rewind, questions, downloads, private, trackers, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
-    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
+    steps = [setup, browse, rewind, questions, downloads, private, trackers, shield, startup_gate, identity_fallback, passkeys, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
+    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "shield", "startup-gate", "identity", "passkeys", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
     if args.kills: steps, names = steps + [kills], names + ["kills"]
     for name, step in zip(names, steps):
         if args.only and name not in args.only.split(","): continue

@@ -17,12 +17,13 @@ android {
         // Android 10 is the first version where an app can save to Downloads without asking to read all files.
         minSdk = 29
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.1.0-dev.3"
+        versionCode = 5
+        versionName = "0.1.0-dev.4"
         buildConfigField("String", "REVISION", "\"${git("rev-parse", "--short=10", "HEAD")}\"")
         buildConfigField("String", "REVISION_DATE", "\"${git("show", "-s", "--format=%cs", "HEAD")}\"")
         buildConfigField("String", "ENGINE", "\"$engineVersion\"")
         buildConfigField("String", "CHANNEL", "\"Development\"")
+        buildConfigField("boolean", "PROOF_CONTROLS", "false")
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildTypes {
@@ -39,11 +40,15 @@ android {
         create("proof") {
             initWith(getByName("release"))
             applicationIdSuffix = ".proof"
+            buildConfigField("boolean", "PROOF_CONTROLS", "true")
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }
     }
     splits { abi { isEnable = true; reset(); include("arm64-v8a", "x86_64"); isUniversalApk = false } }
+    // Share the simulation state only with the proof APK and local JVM tests.
+    sourceSets.getByName("proof").kotlin.directories.add("src/proofModel/kotlin")
+    sourceSets.getByName("testDebug").kotlin.directories.add("src/proofModel/kotlin")
     buildFeatures { buildConfig = true; compose = true }
     lint { abortOnError = true }
 }

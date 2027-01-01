@@ -1,0 +1,5 @@
+GoreeCloud Identity is derived from Keycloak 26.8.4.
+Upstream source: https://github.com/keycloak/keycloak
+Upstream copyright and attribution notices remain in the imported files.
+GoreeCloud modifications are licensed under Apache-2.0.
+This independent project is not an official Keycloak or Red Hat distribution.

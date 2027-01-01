@@ -10,7 +10,7 @@
 - The engine makes no checks of its own that Browser does not need. `engine_proof.py` fails if a new one appears.
 - Use official prebuilt engines, pinned to an exact version. Do not fork an engine.
 - Safety decisions live in shared rules, with a test for the refusal as well as the success.
-- Passwords belong to GoreeCloud Vault, bookmarks to GoreeCloud Bookmarks and sync to GoreeCloud Open Sync. Do not build a second store.
+- Browser has its own local password and bookmark managers. GoreeCloud Vault and GoreeCloud Bookmarks are the optional online choice, and sync belongs to GoreeCloud Open Sync. Keep one clear owner for each saved item.
 - No user-installable extension platform, Firefox/Chrome/Chromium compatibility, MV2/MV3 compatibility or marketplace integration is planned. Built-in protections and customization never depend on a future extension platform. Preserve bundled engine-internal adapters and their sandbox tests. Any separately approved future platform must have GoreeCloud-owned APIs, specifications, packages and permissions across Android and Linux; it is never a release dependency. Native scripts cannot access credentials, private-tab data or other Spaces.
 - No telemetry, trackers, ads, paywalls or built-in AI.
 - Consent never comes from a page, link or file.
@@ -26,6 +26,6 @@ A leak test counts only when its control check passes too.
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.4 |
+| Internal document revision | rev.5 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-28T23:25:42+00:00 |
+| Last edited | 2027-01-01T22:08:58+00:00 |

@@ -107,7 +107,7 @@ internal fun TopBar(way: Way, tab: Tab?, awake: Boolean, modifier: Modifier = Mo
             }
             if (page && tab.blocked.isNotEmpty()) Box(
                 Modifier.padding(end = 4.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button) { way.blocked = true }
-                    .clearAndSetSemantics { contentDescription = "${tab.blocked.size} trackers blocked here. See them"; role = Role.Button; onClick { way.blocked = true; true } }.padding(horizontal = 4.dp), Alignment.Center,
+                    .clearAndSetSemantics { contentDescription = "${tab.blocked.size} ads and trackers blocked here. See them"; role = Role.Button; onClick { way.blocked = true; true } }.padding(horizontal = 4.dp), Alignment.Center,
             ) {
                 Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(c.pick).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                     Glyph("receipt", c.fg, 18.dp); Say("${tab.blocked.size}", color = c.fg, weight = FontWeight.Bold)

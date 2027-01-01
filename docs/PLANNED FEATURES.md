@@ -19,12 +19,12 @@ Rewind never records private tabs, passwords or payment fields. Typed text is en
 
 ## Built in
 
-I want each of these to be my own, built into the browser and working offline. Where GoreeCloud already has a product for the job, Browser contains that product's engine and shows its own screens. That way there is one set of passwords and one set of bookmarks everywhere, not two.
+I want each of these to be my own, built into the browser and working offline. For shared products other than the local password manager, Browser contains that product's engine and shows its own screens. That way there is one set of passwords and one set of bookmarks everywhere, not two.
 
 | Feature | Runs on | State of that product today | What makes mine better |
 | --- | --- | --- | --- |
 | **Bookmarks** | GoreeCloud Bookmarks | Planning. It has a repository | Keeps a full copy of each page, so a dead link still opens. Searches the text inside pages. Read later and highlights |
-| **Password manager** | GoreeCloud Vault | A preview that accepts no real passwords yet | Fills only when the address truly matches. Passkeys and codes. Extensions can never see it |
+| **Password manager** | Local Browser manager with optional online Vault | No real credentials until security review | Fills only when the address truly matches. Passkeys and codes. Websites and user scripts can never see it |
 | **Browser sync** | GoreeCloud Open Sync | Working in tests with made-up people. Not deployed | Encrypted before it leaves the device. Each kind of data has its own switch. Nothing is overwritten silently |
 | **Web search** | GoreeCloud Search | In development. Its programming interface answers only on its own computer | My search and other engines side by side, chosen by the person, never sold |
 | **Tab manager** | Browser itself, with Rewind | New | Groups, search inside open pages, sleep, duplicates, memory use, split view |
@@ -32,7 +32,7 @@ I want each of these to be my own, built into the browser and working offline. W
 | **DNS manager** | Browser itself | New | A resolver for each Space where the engine allows it, with a leak test |
 | **Themes** | GoreeCloud UI tokens | Usable | Themes are data, not code, so they cannot spy. Every one is checked for readable text |
 
-My standing rules already require this shape: Open Sync names browser bookmarks and settings as its first examples, and there may be no second password authority.
+My standing rules already require this shape: Open Sync names browser bookmarks and settings as its first examples, and the local manager must keep credential ownership clear when online Vault is connected.
 
 **More built-in features:** reader view, saved web pages, downloads that resume, offline translation, page notes and highlights, screenshots of whole pages, PDF viewing, media controls, a site task manager, user scripts, link cleaning shared with Dispatch, and a "this site is broken" report.
 
@@ -63,6 +63,6 @@ All three are drawn by Browser itself, not by websites, so no website can change
 | Document control | Value |
 | --- | --- |
 | Status | Planning |
-| Internal document revision | rev.2 |
+| Internal document revision | rev.3 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-28T23:25:42+00:00 |
+| Last edited | 2027-01-01T22:08:39+00:00 |

@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity(), Host {
         }
     }
 
-    override fun onStart() { super.onStart(); browser.current?.session?.setActive(true) }
+    override fun onStart() { super.onStart(); browser.current?.session?.setActive(true); browser.protection.refresh() }
     override fun onStop() {
         browser.settings.used = System.currentTimeMillis()
         browser.flush()
