@@ -35,6 +35,8 @@ import com.goreecloud.ui.material3.GoreeScreenshotSettings
 import java.net.URLEncoder
 
 private const val HOME = "https://github.com/GoreeCloud/browser"
+/** One place for the security problems of every GoreeCloud product. Only GoreeCloud can read what is written there. */
+private const val SECURITY = "https://github.com/GoreeCloud/support/security/advisories/new"
 
 // ---- Downloads
 
@@ -238,7 +240,7 @@ internal fun ReportPage(way: Way) {
             Words("Save for later", Modifier.fillMaxWidth()) { val text = "$what\u0000$doing"; shelf.write("report") { text.toByteArray() }; way.to(Screen.Settings) }
             Line()
             Words(if (idea) "Report a problem instead" else "Suggest something instead") { idea = !idea }
-            Words("Report a security flaw privately") { way.open("$HOME/security/advisories/new") }
+            Words("Report a security flaw privately") { way.open(SECURITY) }
         }
     }
 }
@@ -266,7 +268,7 @@ internal fun AboutPage(way: Way) {
                 listOf(
                     "Help and answers" to { way.to(Screen.Help) }, "Report a problem" to { way.idea = false; way.to(Screen.Report) }, "Suggest something" to { way.idea = true; way.to(Screen.Report) },
                     "What’s new" to { way.open("$HOME/blob/main/docs/CHANGELOGS.md") }, "Known issues" to { way.open("$HOME/issues") }, "Source code" to { way.open(HOME) },
-                    "Thanks and licenses" to { way.to(Screen.Licenses) }, "Report a security flaw" to { way.open("$HOME/security/advisories/new") },
+                    "Thanks and licenses" to { way.to(Screen.Licenses) }, "Report a security flaw" to { way.open(SECURITY) },
                 ).chunked(2).forEach { pair -> Row(Modifier.fillMaxWidth()) { pair.forEach { (name, go) -> Box(Modifier.weight(1f)) { Words(name, onClick = go) } }; if (pair.size == 1) Spacer(Modifier.weight(1f)) } }
                 Say("Part of GoreeCloud. Free and open source.", Modifier.padding(top = 12.dp).navigationBarsPadding(), 13.sp, look.soft)
             }

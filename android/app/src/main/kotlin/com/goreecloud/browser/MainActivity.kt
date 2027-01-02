@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity(), Host {
         }
     }
 
+    override fun onUserInteraction() { super.onUserInteraction(); browser.warm() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); arrived(intent) }
 
     /** Another app, or a widget, sent someone here. Only web addresses and plain words are read from it. */
@@ -52,8 +53,8 @@ class MainActivity : ComponentActivity(), Host {
             Intent.ACTION_VIEW -> intent.dataString?.takeIf(Pages::isWeb)?.let(way::open)
             Intent.ACTION_WEB_SEARCH -> intent.getStringExtra(android.app.SearchManager.QUERY)?.take(2000)?.let { way.newTab(); browser.typed(it) }
             Intent.ACTION_SEND -> Regex("https?://\\S+").find(text)?.value?.let(way::open) ?: text.takeIf { it.isNotBlank() }?.let { way.newTab(); browser.typed(it) }
-            SEARCH -> { way.newTab(); way.typing = browser.settings.ready }
-            PRIVATE -> { way.newTab(private = true); way.typing = browser.settings.ready }
+            SEARCH -> { way.newTab(); way.typing = browser.settings.ready; browser.warm() }
+            PRIVATE -> { way.newTab(private = true); way.typing = browser.settings.ready; browser.warm() }
             REWIND -> way.to(Screen.Rewind)
             CONTINUE -> Trail.today(browser.visits, System.currentTimeMillis()).firstOrNull()?.let { stop ->
                 browser.tabs.find { it.url == stop.url && !it.private }?.let { browser.select(it); way.page() } ?: way.open(stop.url)

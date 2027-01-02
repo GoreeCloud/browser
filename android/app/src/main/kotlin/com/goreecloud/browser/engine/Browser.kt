@@ -270,6 +270,18 @@ class Browser private constructor(val context: Context) {
     private fun agent(desktop: Boolean) = if (desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
     private fun viewport(desktop: Boolean) = if (desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
 
+    // Empty, never shown, and gone as soon as protection is ready.
+    private var primer: GeckoSession? = null
+
+    /**
+     * The engine starts protection only once it has a window. At the first touch Browser gives it an empty one,
+     * so protection is usually ready before someone has finished typing an address. It loads nothing.
+     */
+    fun warm() {
+        if (requests.started || primer != null || tabs.any { it.session != null }) return
+        primer = GeckoSession(GeckoSessionSettings.Builder().suspendMediaWhenInactive(true).build()).apply { open(runtime) }
+    }
+
     /** Opens a session, tells the engine its Space when that matters, and only then loads the page. */
     private fun wake(tab: Tab) {
         if (tab.session != null || tab.url.isEmpty() || tab.problem === Problem.protection) return
@@ -311,7 +323,7 @@ class Browser private constructor(val context: Context) {
                 session.loadUri("$bindPage#${tab.space}/$key")
             }
         }
-        if (ready) place() else waiting.add(place)
+        if (ready) place() else { waiting.add(place); protection.await() }
     }
 
     private fun page(tab: Tab) = SavedPage(tab.id, tab.title, tab.url, tab.state, tab.form)
@@ -702,6 +714,8 @@ class Browser private constructor(val context: Context) {
         opened = SystemClock.elapsedRealtime() - created
         android.util.Log.i("Browser", "The first page waited $opened ms")
         waiting.toList().also { waiting.clear() }.forEach { it() }
+        primer?.close()
+        primer = null
     }
 
     /** Turns off what the engine would fetch for itself and Browser has no use for. Tracker lists still come from Mozilla. */

@@ -45,9 +45,9 @@ Four JVM tests cover the proposed passkey request rules, including 50 misleading
 
 The Android proof build lets testers step through six passkey scenarios with invented accounts. Verification is simulated. Nothing is enrolled or sent to a website.
 
-On a disposable Android 16 Proof emulator, [the active download test](../android/tests/active_download.py) stopped the process during a write. After restart, Browser waited for manual Resume, requested the full file and published the original MediaStore row. All 6,000,000 bytes matched. The same test caught a second row on the previous build. Run `python3 android/tests/active_download.py --serial EMULATOR_SERIAL` after Proof setup with the screen suite’s loopback mapping in place and its server stopped. The test uses synthetic data and force-stops Proof. It does not cover private transfers.
+On a disposable Android 16 Proof emulator, [the active download test](../android/tests/active_download.py) stopped the process during a write. After restart, Browser waited for manual Resume, requested the full file and published the original MediaStore row. All 6,000,000 bytes matched. The same test caught a second row on the previous build. Run `python3 android/tests/active_download.py --serial EMULATOR_SERIAL` after Proof setup with the screen suite’s loopback mapping in place and its server stopped. The test uses synthetic data and force-stops Proof. Private transfers are covered by the recovery test below.
 
-[The download recovery test](../android/tests/download_recovery.py) runs seven cases on the same kind of emulator: a stop just before and just after publication, a file shortened or missing after its completed record, a stop inside a resumed range, and a paused file that was shortened or removed. It compares the MediaStore row, the requests the server received and all 6,000,000 bytes. Proof builds can hold a writer beside publication for this. Other builds cannot. Run it like the active download test. Power loss is not simulated.
+[The download recovery test](../android/tests/download_recovery.py) runs eight cases on the same kind of emulator: a stop just before and just after publication, a file shortened or missing after its completed record, a stop inside a resumed range, a paused file that was shortened or removed, and a private download cut off by a stop, next to a paused ordinary one and another app's unfinished file that must stay. It compares the MediaStore row, the requests the server received and all 6,000,000 bytes. Proof builds can hold a writer beside publication for this. Other builds cannot. Run it like the active download test. Power loss is not simulated.
 
 Five unit tests check range offsets, sizes, validators, full replacements and oversized bodies. A loopback test generated an incorrect partial response and then reconstructed the original 6,000,000 bytes with a correct response. The [PR #15 emulator run](https://github.com/GoreeCloud/browser/actions/runs/52970957651) confirmed the saved offset after refusal and verified the completed file. The expanded test also reads the pending file before retry to detect changes that preserve its length.
 
@@ -66,6 +66,6 @@ Five download unit tests cover cancellation, stale callbacks, retry ordering, ca
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.18 |
+| Internal document revision | rev.19 |
 | External document version | 1.0.0 |
-| Last edited | 2027-01-01T21:37:12+00:00 |
+| Last edited | 2027-01-02T02:34:43+00:00 |

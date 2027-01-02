@@ -853,6 +853,18 @@ def startup_gate():
             remove_probe(page, asset)
 
 
+def pause_on_home():
+    """Looking at Home for a while is not a failure, and the first touch gets protection ready before a page is asked for."""
+    control("settings", ready=True, tip=4)
+    for _ in range(len(control("status")["tabs"])): control("close", index=0)
+    control("flush"); restart(); time.sleep(16)
+    s = control("status")
+    check("Sixteen seconds on Home raise no alarm", not s["shield"]["startupFailed"] and s["opened"] == -1, (s["shield"]["startupFailed"], s["opened"]))
+    tap("New Tab", exact=True)
+    check("The first touch gets protection ready, with no page open", until(lambda: (s := control("status"))["ready"] and s["opened"] > 0 and not any(t["live"] for t in s["tabs"]), 40), control("status")["opened"])
+    control("open", url=f"{HOME}/again"); check("The first page then opens", loaded("/again")); check("Without a warning", not find("Protection isn’t ready"))
+
+
 def own_pages(mode):
     """Every page of Browser's own, with the drawings' sample content."""
     shell(f"cmd uimode night {'yes' if mode == 'dark' else 'no'}"); time.sleep(1.5)
@@ -1051,8 +1063,8 @@ def main():
     if args.apk: print(adb("install", "-r", "--user", "0", args.apk, timeout=600).strip())
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     restart()
-    steps = [setup, browse, rewind, questions, downloads, private, trackers, shield, startup_gate, identity_fallback, passkeys, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
-    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "shield", "startup-gate", "identity", "passkeys", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
+    steps = [setup, browse, rewind, questions, downloads, private, trackers, shield, startup_gate, pause_on_home, identity_fallback, passkeys, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
+    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "shield", "startup-gate", "pause", "identity", "passkeys", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
     if args.kills: steps, names = steps + [kills], names + ["kills"]
     for name, step in zip(names, steps):
         if args.only and name not in args.only.split(","): continue

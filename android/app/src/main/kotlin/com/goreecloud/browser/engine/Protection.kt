@@ -62,6 +62,14 @@ class Protection(private val browser: Browser) {
     var startupFailed by mutableStateOf(false)
         private set
     private val deadline = Runnable { if (starting) { startupFailed = true; mark("not ready") } }
+    // The engine starts this part only once it has a window. On Home there is none, so nothing is late yet.
+    private var awaited = false
+    /** A page is waiting from here on, and only now does a missing answer mean that something is wrong. */
+    internal fun await() {
+        if (!starting || awaited) return
+        awaited = true
+        main.postDelayed(deadline, PATIENCE)
+    }
     /** Sites from private tabs are left out for now only, and never written down. */
     private val passing = HashSet<String>()
 
@@ -74,7 +82,7 @@ class Protection(private val browser: Browser) {
         if (!starting) return
         startupFailed = false
         main.removeCallbacks(deadline)
-        main.postDelayed(deadline, 12_000)
+        if (awaited) main.postDelayed(deadline, PATIENCE)
         val current = ++attempt
         fun failed() { if (current == attempt && starting) startupFailed = true }
         if (port != null) { tell(); return }
@@ -213,6 +221,7 @@ class Protection(private val browser: Browser) {
     }
 
     companion object {
+        const val PATIENCE = 12_000L
         private const val PART = "resource://android/assets/extensions/shield/"
         private const val PART_ID = "shield@browser.goreecloud.com"
         private const val TALLY = "tally"
