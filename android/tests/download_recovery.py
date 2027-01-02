@@ -112,7 +112,7 @@ def damaged():
     require(ui.until(lambda: ui.control("status")["publicationHeld"] == "before", 90), "Held before publication")
     row = f.rows()[0][0]
     f.stop()
-    ui.shell(f"""f=$(ls /sdcard/Download/.pending-*-"{ui.MAP_NAME}") && truncate -s 1000000 "$f" """)
+    ui.shell(f"truncate -s 1000000 '{ui.map_path(True)}'")
     require(len(ui.map_bytes(True)) == 1_000_000, "The pending file was shortened")
     ui.restart()
     time.sleep(3)
@@ -164,7 +164,7 @@ def changed():
     f.start()
     offset = pause(f)
     row = f.rows()[0][0]
-    ui.shell(f"""f=$(ls /sdcard/Download/.pending-*-"{ui.MAP_NAME}") && truncate -s {offset - 1000} "$f" """)
+    ui.shell(f"truncate -s {offset - 1000} '{ui.map_path(True)}'")
     require(len(ui.map_bytes(True)) == offset - 1000, "The paused file was shortened")
     ui.slow["wait"] = .01
     f.press("Resume")
@@ -200,7 +200,7 @@ def missing():
     row = f.rows()[0][0]
     f.stop()
     # Below the shared storage layer, because deleting through it also removes the row.
-    ui.shell(f"""su 0 sh -c 'rm /data/media/0/Download/.pending-*-"{ui.MAP_NAME}"'""")
+    ui.shell(f"""su 0 sh -c 'rm "{ui.map_path(True).replace("/sdcard", "/data/media/0")}"'""")
     left = ui.shell(f"""su 0 sh -c 'ls /data/media/0/Download/ | grep -c {f.token}'""").strip()
     require(left == "0" and f.rows() == [(row, True)], "Only the row is left")
     ui.restart()
