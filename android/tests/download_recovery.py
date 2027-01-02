@@ -181,7 +181,7 @@ def gone():
     f.start()
     pause(f)
     row = f.rows()[0][0]
-    ui.shell(f"content delete --uri content://media/external/downloads/{row}")
+    ui.shell(f"content delete --uri 'content://media/external/downloads/{row}?includePending=1'")
     require(f.rows() == [], "The pending file is gone")
     ui.slow["wait"] = .01
     f.press("Resume")
@@ -235,7 +235,8 @@ def private():
     ui.MAP_NAME = name
     require(kept.rows() == [(row, True)] and ui.map_bytes(True) == EXPECTED[:offset] and kept.state()["done"] == offset, "The ordinary download is untouched")
     require(others() == 1, "So is the other app's file")
-    ui.shell(f"""content delete --uri content://media/external/downloads --where "_display_name='{other}'" """)
+    ui.shell(f"""content delete --uri 'content://media/external/downloads?includePending=1' --where "_display_name='{other}'" """)
+    require(others() == 0, "The other app's file is cleared away")
 
 
 CASES = {"after": lambda: publication("after"), "before": lambda: publication("before"), "damaged": damaged,
