@@ -1,9 +1,12 @@
 package com.goreecloud.browser.engine
 
+import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -78,8 +81,10 @@ class Downloads(private val browser: Browser) {
     }
 
     init {
-        runCatching {
-            JSONArray(browser.shelf.text(NAME) ?: "[]").objects().forEach { j ->
+        val kept = NAME in browser.shelf.names()
+        val saved = browser.shelf.text(NAME)
+        val read = runCatching {
+            JSONArray(saved ?: "[]").objects().forEach { j ->
                 list += Download(j.getString("id"), j.getString("name"), j.getString("url"), j.optString("type").ifEmpty { null }, false, j.getLong("at")).apply {
                     done = j.optLong("done"); total = j.optLong("total", -1); mark = j.optString("mark").ifEmpty { null }
                     file = j.optString("file").ifEmpty { null }?.let(Uri::parse)
@@ -91,6 +96,37 @@ class Downloads(private val browser: Browser) {
             }
         }
         list.filter { it.ready }.forEach(::finish)
+        // Without a readable list nothing can be told apart, so then nothing goes.
+        if (read.isSuccess && (saved != null || !kept)) tidy()
+    }
+
+    /**
+     * Deletes Browser's own unfinished files that no download knows any more. A private download is never written to the
+     * list, so a sudden stop leaves its file behind, hidden but there. Finished files and other apps' files are never touched.
+     */
+    private fun tidy() {
+        val start = System.currentTimeMillis() / 1000 - 1
+        workers.execute {
+            val left = runCatching { strays(start) }.getOrDefault(emptyList())
+            if (left.isNotEmpty()) main.post {
+                val known = list.mapNotNull { it.file }.toSet()
+                workers.execute { left.filter { it !in known }.forEach { uri -> runCatching { if (row(uri) == Row.Pending) context.contentResolver.delete(uri, null, null) } } }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun strays(before: Long): List<Uri> {
+        val all = MediaStore.Downloads.EXTERNAL_CONTENT_URI; val c = MediaStore.Downloads._ID
+        val where = "${MediaStore.Downloads.IS_PENDING}=1 AND ${MediaStore.Downloads.OWNER_PACKAGE_NAME}=? AND ${MediaStore.Downloads.DATE_ADDED}<?"
+        val values = arrayOf(context.packageName, before.toString())
+        val found = if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) context.contentResolver.query(MediaStore.setIncludePending(all), arrayOf(c), where, values, null)
+        else context.contentResolver.query(all, arrayOf(c), Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_ONLY)
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, where)
+            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, values)
+        }, null)
+        return found?.use { buildList { while (it.moveToNext()) add(ContentUris.withAppendedId(all, it.getLong(0))) } } ?: emptyList()
     }
 
     /** Asks first, then saves what the site is already sending. */

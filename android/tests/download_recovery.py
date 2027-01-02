@@ -37,11 +37,11 @@ class Fixture:
         ui.slow["wait"] = wait
         print(f"-- {name}", flush=True)
 
-    def start(self, hold=None):
+    def start(self, hold=None, private=False):
         ui.restart()
         if hold:
             ui.control("holdPublication", side=hold)
-        ui.control("open", url=ui.HOME + "/ask")
+        ui.control("open", url=ui.HOME + "/ask", private=private)
         if not ui.loaded("/ask"):
             raise RuntimeError("Fixture did not load")
         ui.tap("Get the map")
@@ -212,8 +212,34 @@ def missing():
     require(f.requests == [(None, None)] * 2, "Resume requested the whole file")
 
 
+def private():
+    """A private download leaves nothing behind after a sudden stop. A paused ordinary one and another app's file stay."""
+    kept = Fixture("An ordinary download to keep", .8)
+    kept.start()
+    offset = pause(kept)
+    row, name = kept.rows()[0][0], ui.MAP_NAME
+    other = f"Other {uuid.uuid4().hex[:10]}.bin"
+    ui.shell(f"content insert --uri content://media/external/downloads --bind _display_name:s:'{other}' --bind is_pending:i:1")
+    others = lambda: ui.shell("content query --uri 'content://media/external/downloads?includePending=1' "
+                              f"""--projection _id:is_pending --where "_display_name='{other}'" """).count("is_pending=1")
+    require(others() == 1, "Another app has an unfinished file too")
+    f = Fixture("Private and stopped", .8)
+    f.start(private=True)
+    require(ui.until(lambda: f.state().get("done", 0) > 0, 20), "The private download is being written")
+    require(f.rows() and f.rows()[0][1], "Its unfinished file is there")
+    f.stop()
+    require(len(f.rows()) == 1, "The stop leaves it behind")
+    ui.restart()
+    require(ui.until(lambda: f.rows() == [], 20), "The next start removes it")
+    require(not f.state(), "The list does not know it")
+    ui.MAP_NAME = name
+    require(kept.rows() == [(row, True)] and ui.map_bytes(True) == EXPECTED[:offset] and kept.state()["done"] == offset, "The ordinary download is untouched")
+    require(others() == 1, "So is the other app's file")
+    ui.shell(f"""content delete --uri content://media/external/downloads --where "_display_name='{other}'" """)
+
+
 CASES = {"after": lambda: publication("after"), "before": lambda: publication("before"), "damaged": damaged,
-         "ranged": ranged, "changed": changed, "gone": gone, "missing": missing}
+         "ranged": ranged, "changed": changed, "gone": gone, "missing": missing, "private": private}
 
 
 def main():
