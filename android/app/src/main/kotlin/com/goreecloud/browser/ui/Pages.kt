@@ -3,20 +3,14 @@ package com.goreecloud.browser.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -33,10 +27,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.*
@@ -192,7 +182,7 @@ internal fun AddressPage(way: Way) {
     }
 }
 
-// ---- Tabs
+// ---- A small picture of a page
 
 @Composable
 internal fun Shot(tab: Tab?, url: String, size: Int = 56) {
@@ -200,100 +190,6 @@ internal fun Shot(tab: Tab?, url: String, size: Int = 56) {
     val picture = tab?.thumb
     if (picture != null) Image(picture, null, Modifier.size(size.dp).clip(shape).alpha(if (tab.asleep) .78f else 1f))
     else Box(Modifier.size(size.dp).clip(shape).background(look.pick), Alignment.Center) { Say(Pages.site(url).take(1).uppercase().ifEmpty { "•" }, size = 22.sp, color = look.link, weight = FontWeight.Bold) }
-}
-
-@Composable
-internal fun TabsPage(way: Way) {
-    val b = way.browser
-    var private by remember { mutableStateOf(b.current?.private == true) }
-    val picked = remember { mutableStateListOf<Tab>() }
-    var picking by remember { mutableStateOf(false) }
-    var closing by remember { mutableStateOf(false) }
-    val mine = b.tabs.filter { it.private == private && it.url.isNotEmpty() }
-    val awake = mine.filter { !it.asleep }; val asleep = mine.filter { it.asleep }
-    LaunchedEffect(Unit) { b.tabs.forEach(b::loadPicture) }
-    DisposableEffect(private) { way.privateList = private; onDispose { way.privateList = false } }
-    val c = if (private) Dark else look
-    BackHandler { if (picking) { picking = false; picked.clear() } else way.page() }
-    // The bar steps aside in a long list too, and stays for a screen reader.
-    var bar by remember { mutableStateOf(true) }
-    val list = rememberLazyListState()
-    val watch = remember { object : NestedScrollConnection {
-        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (consumed.y < -6) bar = false else if (consumed.y > 6) bar = true; return Offset.Zero }
-    } }
-    val top by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 40 } }
-    val gone by animateFloatAsState(if (bar || top || picking || screenReader()) 0f else 1f, tween(220), label = "bar")
-    CompositionLocalProvider(LocalLook provides c) {
-        Box(Modifier.fillMaxSize().background(c.bg).then(if (way.menu) Modifier.clearAndSetSemantics { } else Modifier)) {
-            GoreeBehindGlass(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
-                    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Title(if (picking) "${picked.size} selected" else "All Tabs", Modifier.weight(1f))
-                        // Private tabs have their own button under the list.
-                        if (mine.isNotEmpty() && !picking && !private) { Words("Close all") { closing = true }; Spacer(Modifier.size(12.dp)) }
-                        if (mine.isNotEmpty()) Words(if (picking) "Cancel" else "Select") { picking = !picking; picked.clear() }
-                    }
-                    Row(Modifier.padding(24.dp, 12.dp, 24.dp, 8.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.field).padding(4.dp)) {
-                        listOf(false, true).forEach { side ->
-                            val on = side == private
-                            val n = b.tabs.count { it.private == side && it.url.isNotEmpty() }
-                            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(if (!on) Color.Transparent else if (c.dark) Sky else Navy).clickable(role = Role.Tab) { private = side; picking = false; picked.clear() }.semantics { selected = on }, Alignment.Center) {
-                                Say(if (side) "Private, $n" else "Open, $n", color = if (!on) c.soft else if (c.dark) Navy else Color.White, weight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                    LazyColumn(Modifier.weight(1f).nestedScroll(watch).padding(horizontal = 12.dp), list, contentPadding = PaddingValues(bottom = navRoom + 16.dp)) {
-                        if (mine.isEmpty()) item { Say(if (private) "No private tabs. They leave no trail and vanish when you close them." else "No open tabs. Rewind can bring back the ones you closed.", Modifier.padding(12.dp, 24.dp), 16.sp, c.soft) }
-                        fun toggle(t: Tab) { if (!picked.remove(t)) picked.add(t) }
-                        items(awake, { it.id }) { t -> TabRow(way, t, picking, t in picked) { toggle(t) } }
-                        if (asleep.isNotEmpty()) item { Say("Asleep to save memory", Modifier.padding(12.dp, 14.dp, 12.dp, 4.dp).semantics { heading() }, weight = FontWeight.Bold) }
-                        items(asleep, { it.id }) { t -> TabRow(way, t, picking, t in picked) { toggle(t) } }
-                        if (!picking) item {
-                            Row(Modifier.padding(12.dp, 10.dp, 12.dp, 0.dp).fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(22.dp)).background(if (c.dark) c.pick else Navy).clickable(role = Role.Button) {
-                                if (private) { b.close(b.tabs.filter { it.private }); private = false } else way.to(Screen.Rewind)
-                            }.padding(18.dp, 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                                Glyph(if (private) "x" else "rewind", Gold, 24.dp, weight = 2.1f)
-                                Say(if (private) "Close all private tabs" else "Closed something? Rewind", size = 16.sp, color = Color.White, weight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-            ButtonStrip(c.bg)
-            if (picking) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(c.bg).navigationBarsPadding().padding(24.dp, 10.dp, 24.dp, 14.dp), Arrangement.spacedBy(10.dp)) {
-                Wide("Bookmark", Modifier.weight(1f), c.pick, c.fg, enabled = picked.isNotEmpty() && !private) { picked.forEach { b.bookmark(it.url, it.name) }; picking = false; picked.clear() }
-                Wide(if (picked.size == 1) "Close 1 tab" else "Close ${picked.size} tabs", Modifier.weight(1.4f), enabled = picked.isNotEmpty()) { b.close(picked.toList()); picking = false; picked.clear() }
-            } else if (gone < 1f) NavBar(way, b.current, Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = gone * (size.height + 40.dp.toPx()) }.navPlace(), glass = true, on = "All Tabs", private = private)
-            if (closing) Rise({ closing = false }) {
-                Title(if (mine.size == 1) "Close your open tab?" else "Close all ${mine.size} open tabs?", size = 22.sp)
-                Say("Rewind can bring each one back. Private tabs stay open.", Modifier.padding(top = 6.dp, bottom = 16.dp), 16.sp, c.soft)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Wide("Keep", Modifier.weight(1f), c.pick, c.fg) { closing = false }
-                    Wide(if (mine.size == 1) "Close 1 tab" else "Close ${mine.size} tabs", Modifier.weight(1f)) { closing = false; b.close(mine); if (b.tabs.isEmpty()) way.page() }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TabRow(way: Way, tab: Tab, picking: Boolean, picked: Boolean, toggle: () -> Unit) {
-    val b = way.browser
-    val here = tab === b.current
-    val state = when {
-        here -> "You are here"
-        !tab.asleep -> "Awake"
-        tab.form -> "Asleep. Your form is saved"
-        else -> "Asleep. Opens at the same spot"
-    }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(if (here || picked) look.pick else Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clickable(role = if (picking) Role.Checkbox else Role.Button) { if (picking) toggle() else { b.select(tab); way.page() } }.semantics(mergeDescendants = true) { if (picking) toggleableState = androidx.compose.ui.state.ToggleableState(picked) }.padding(12.dp, 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            Shot(tab, tab.url)
-            Column(Modifier.weight(1f)) { Say(tab.name, size = 16.sp, weight = FontWeight.SemiBold, lines = nameLines); Say(state, size = 13.5.sp, color = look.soft, lines = nameLines) }
-        }
-        if (picking) Box(Modifier.size(48.dp), Alignment.Center) { if (picked) Glyph("check", look.link, 24.dp, weight = 2.4f) else Box(Modifier.size(22.dp).border(2.dp, look.soft, CircleShape)) }
-        else Tap("x", "Close ${tab.name}") { b.close(listOf(tab)) }
-    }
 }
 
 // ---- Rewind

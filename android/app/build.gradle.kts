@@ -17,8 +17,8 @@ android {
         // Android 10 is the first version where an app can save to Downloads without asking to read all files.
         minSdk = 29
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.1.0-dev.5"
+        versionCode = 7
+        versionName = "0.1.0-dev.6"
         buildConfigField("String", "REVISION", "\"${git("rev-parse", "--short=10", "HEAD")}\"")
         buildConfigField("String", "REVISION_DATE", "\"${git("show", "-s", "--format=%cs", "HEAD")}\"")
         buildConfigField("String", "ENGINE", "\"$engineVersion\"")

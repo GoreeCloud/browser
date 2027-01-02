@@ -98,9 +98,9 @@ On a disposable emulator with the proof package installed, run `python3 android/
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.15 |
+| Internal document revision | rev.16 |
 | External document version | 1.0.0 |
-| Last edited | 2027-01-02T02:34:43+00:00 |
+| Last edited | 2027-01-02T13:06:24+00:00 |
 
 ## Extension platform — controlling founder direction, December 28, 2026
 
@@ -109,3 +109,5 @@ I have no current plan to develop or implement an extension platform. Browser's 
 If I decide to develop a platform in the future, it must be GoreeCloud's independent first-party platform, with GoreeCloud-owned APIs, specifications, package formats and permissions, compatible across Android and Linux. This is a conditional boundary, not an approved future implementation or milestone. It would require separate approval, threat modeling and compatibility/security qualification.
 
 I retain GeckoView and Qt WebEngine. Browser-owned, bundled engine-internal components (such as the existing shield and proxy adapters using GeckoView's WebExtension mechanism) are implementation details of native capabilities, not a user-installable extension platform or compatibility promise. Retain their engine security protections and test their operation without any user extensions, third-party marketplace or future extension runtime. Do not remove them merely because upstream calls the interface an extension. Native user scripts and styles are separately scoped browser features, not a general extension API.
+
+**Cookie notices, January 2, 2027.** One script of the bundled shield component runs inside each page and frame. It first asks the component what someone chose for the site on screen, and does nothing without an answer. It presses a button only when its words or its maker's own name say no, and the cross of a newsletter pop-up. Otherwise it hides what lies over the page. It leaves alone anything that asks for money, a subscription or a sign-in, and keeps the scroll lock of such a layer. It sends nothing off the phone, fetches nothing and keeps no record. GeckoView 162 has no setting of its own for this any more.

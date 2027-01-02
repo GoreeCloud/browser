@@ -74,7 +74,7 @@ private fun Floating(glass: Boolean, color: Color, modifier: Modifier, content: 
     else Box(modifier.shadow(12.dp, shape).clip(shape).background(color)) { content() }
 }
 
-/** Home, and the address beside it, always at the top. */
+/** The address, always at the top. */
 @Composable
 internal fun TopBar(way: Way, tab: Tab?, awake: Boolean, modifier: Modifier = Modifier) {
     val private = tab?.private == true
@@ -82,44 +82,36 @@ internal fun TopBar(way: Way, tab: Tab?, awake: Boolean, modifier: Modifier = Mo
     val c = if (private) Dark else look
     val lit = page && tab.problem == null && way.browser.settings.tip == 0
     val glass = !page && !private
-    Row(modifier.statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp).widthIn(max = 560.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-      Floating(glass, c.bar, Modifier.size(56.dp)) {
-        val here = glass && way.home
-        Box(Modifier.fillMaxSize().clickable(role = Role.Button) { way.goHome() }.clearAndSetSemantics { contentDescription = "Home"; role = Role.Button; if (here) selected = true; onClick { way.goHome(); true } }.padding(6.dp).background(if (here) c.pick else Color.Transparent, CircleShape), Alignment.Center) {
-            Glyph("home", c.fg, 23.dp)
-        }
-      }
-      Floating(glass, if (lit) c.pick else c.bar, Modifier.weight(1f)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            val ask = if (private) "Search privately" else "Search or type an address"
-            val state = when { !page -> ""; tab.problem != null -> "Didn’t open"; tab.loading -> "Loading"; tab.secure -> "Secure"; else -> "Not secure" }
-            Row(
-                Modifier.weight(1f).heightIn(min = 56.dp).clickable(role = Role.Button) { way.typing = true }.clearAndSetSemantics {
-                    contentDescription = if (page) "$state. ${Pages.site(tab.url)}. Change address" else ask
-                    role = Role.Button
-                    if (page && tab.loading) progressBarRangeInfo = ProgressBarRangeInfo(tab.progress / 100f, 0f..1f)
-                    onClick { way.typing = true; true }
-                }.padding(start = 18.dp, end = 8.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically,
-            ) {
-                if (page) Sign(tab, c.link, c.bar, awake) else Glyph(if (private) "mask" else "search", c.link, 21.dp, weight = 2.1f)
-                Say(if (page) Pages.site(tab.url) else ask, Modifier.weight(1f), 16.sp, if (page) c.fg else c.soft, if (page) FontWeight.SemiBold else FontWeight.Medium, lines = 1)
-                if (page && !tab.secure && !tab.loading && tab.problem == null) Say("Not secure", size = 12.sp, color = c.soft, lines = 1)
-            }
-            if (page && tab.blocked.isNotEmpty()) Box(
-                Modifier.padding(end = 4.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button) { way.blocked = true }
-                    .clearAndSetSemantics { contentDescription = "${tab.blocked.size} ads and trackers blocked here. See them"; role = Role.Button; onClick { way.blocked = true; true } }.padding(horizontal = 4.dp), Alignment.Center,
-            ) {
-                Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(c.pick).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                    Glyph("receipt", c.fg, 18.dp); Say("${tab.blocked.size}", color = c.fg, weight = FontWeight.Bold)
-                }
-            } else if (!page && !private) { Tap("mask", "New private tab", color = c.fg, size = 21.dp) { way.newTab(private = true) }; Spacer(Modifier.width(4.dp)) }
-            else if (page) Spacer(Modifier.width(8.dp))
-        }
+    Floating(glass, if (lit) c.pick else c.bar, modifier.statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp).widthIn(max = 560.dp).fillMaxWidth()) {
+      Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+          val ask = if (private) "Search privately" else "Search or type an address"
+          val state = when { !page -> ""; tab.problem != null -> "Didn’t open"; tab.loading -> "Loading"; tab.secure -> "Secure"; else -> "Not secure" }
+          Row(
+              Modifier.weight(1f).heightIn(min = 56.dp).clickable(role = Role.Button) { way.typing = true }.clearAndSetSemantics {
+                  contentDescription = if (page) "$state. ${Pages.site(tab.url)}. Change address" else ask
+                  role = Role.Button
+                  if (page && tab.loading) progressBarRangeInfo = ProgressBarRangeInfo(tab.progress / 100f, 0f..1f)
+                  onClick { way.typing = true; true }
+              }.padding(start = 18.dp, end = 8.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically,
+          ) {
+              if (page) Sign(tab, c.link, c.bar, awake) else Glyph(if (private) "mask" else "search", c.link, 21.dp, weight = 2.1f)
+              Say(if (page) Pages.site(tab.url) else ask, Modifier.weight(1f), 16.sp, if (page) c.fg else c.soft, if (page) FontWeight.SemiBold else FontWeight.Medium, lines = 1)
+              if (page && !tab.secure && !tab.loading && tab.problem == null) Say("Not secure", size = 12.sp, color = c.soft, lines = 1)
+          }
+          if (page && tab.blocked.isNotEmpty()) Box(
+              Modifier.padding(end = 4.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button) { way.blocked = true }
+                  .clearAndSetSemantics { contentDescription = "${tab.blocked.size} ads and trackers blocked here. See them"; role = Role.Button; onClick { way.blocked = true; true } }.padding(horizontal = 4.dp), Alignment.Center,
+          ) {
+              Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(c.pick).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                  Glyph("receipt", c.fg, 18.dp); Say("${tab.blocked.size}", color = c.fg, weight = FontWeight.Bold)
+              }
+          } else if (!page && !private) { Tap("mask", "New private tab", color = c.fg, size = 21.dp) { way.newTab(private = true) }; Spacer(Modifier.width(4.dp)) }
+          else if (page) Spacer(Modifier.width(8.dp))
       }
     }
 }
 
-/** Back, Forward, New Tab, All Tabs and Menu. [on] is the one that is open now. */
+/** Back, Forward, Home, Tabs and Menu. [on] is the one that is open now. */
 @Composable
 internal fun NavBar(way: Way, tab: Tab?, modifier: Modifier = Modifier, glass: Boolean, on: String = "", private: Boolean = tab?.private == true) {
     val b = way.browser
@@ -142,11 +134,9 @@ internal fun NavBar(way: Way, tab: Tab?, modifier: Modifier = Modifier, glass: B
             }
             place("Back", can = way.canGoBack, go = { way.menu = false; way.back() }) { Glyph("back", it, 23.dp) }
             place("Forward", can = way.screen == Screen.Page && tab?.canGoForward == true, go = { way.menu = false; b.forward() }) { Glyph("next", it, 23.dp) }
-            place("New Tab", lit = tip == 1, go = { way.newTab(private = private) }) {
-                Box(Modifier.size(34.dp, 25.dp).background(Gold, RoundedCornerShape(13.dp)), Alignment.Center) { Glyph("plus", Navy, 21.dp, weight = 2.6f) }
-            }
+            place("Home", lit = on == "Home" || tip == 1, go = { way.goHome() }) { Glyph("home", it, 23.dp) }
             val open = b.tabs.count { it.url.isNotEmpty() && it.private == private }
-            place("All Tabs", "All Tabs, $open open", lit = on == "All Tabs" || tip == 2, go = { if (way.screen == Screen.Tabs && !way.menu) way.page() else way.to(Screen.Tabs) }) {
+            place("Tabs", "Tabs, $open open", lit = tip == 2, go = { way.to(Screen.Tabs) }) {
                 Box(Modifier.size(25.dp, 23.dp).border(2.dp, it, RoundedCornerShape(8.dp)), Alignment.Center) { Say(if (open > 99) "∞" else "$open", size = ((if (open > 9) 11 else 12) / scale).sp, color = it, weight = FontWeight.Bold, lines = 1, height = 1.sp * (12 / scale)) }
             }
             place("Menu", lit = on == "Menu" || tip == 3, go = { way.menu = !way.menu }) { Glyph("menu", it, 23.dp) }
@@ -154,11 +144,36 @@ internal fun NavBar(way: Way, tab: Tab?, modifier: Modifier = Modifier, glass: B
     }
 }
 
+/** The toolbar of Tabs: New tab, New private tab, Close all and Group tabs. It takes the place of the bar there. */
+@Composable
+internal fun TabsBar(modifier: Modifier, private: Boolean, any: Boolean, onNew: () -> Unit, onPrivate: () -> Unit, onClose: () -> Unit, onGroup: () -> Unit) {
+    val c = if (private) Dark else look
+    val scale = LocalDensity.current.fontScale
+    val size = (11.5f * minOf(scale, 1.15f) / scale).sp
+    Floating(!private, c.bar, modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(6.dp).semantics { isTraversalGroup = true }) {
+            @Composable fun place(name: String, said: String, wide: Float, can: Boolean, go: () -> Unit, picture: @Composable (Color) -> Unit) = Column(
+                Modifier.weight(wide).heightIn(min = 56.dp).clip(RoundedCornerShape(20.dp)).clickable(can, role = Role.Button, onClick = go)
+                    .clearAndSetSemantics { contentDescription = said; role = Role.Button; if (!can) disabled(); onClick { if (can) go(); true } }.padding(vertical = 4.dp),
+                Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+            ) {
+                val ink = if (can) c.fg else c.fg.copy(alpha = .45f)
+                Box(Modifier.height(25.dp), Alignment.Center) { picture(ink) }
+                Say(name, size = size, color = ink, weight = FontWeight.SemiBold, lines = 1)
+            }
+            place("New tab", if (private) "New private tab here" else "New tab", 1f, true, onNew) { Box(Modifier.size(34.dp, 25.dp).background(Gold, RoundedCornerShape(13.dp)), Alignment.Center) { Glyph("plus", Navy, 21.dp, weight = 2.6f) } }
+            place("New private tab", "New private tab", 1.28f, true, onPrivate) { Glyph("mask", it, 23.dp) }
+            place("Close all", "Close all", .9f, any, onClose) { Glyph("shut", it, 23.dp) }
+            place("Group tabs", "Group tabs", 1f, any, onGroup) { Glyph("group", it, 23.dp) }
+        }
+    }
+}
+
 private class Hint(val spot: Float, val title: String, val words: String)
 private val Hints = listOf(
     Hint(.5f, "It starts up here", "Tap the address to search or go somewhere else. Both bars step aside while you read."),
-    Hint(.5f, "Your own signpost", "New Tab holds the places you go most. You choose them."),
-    Hint(.7f, "Tabs can nap", "Your phone keeps a few awake. The rest open at the same spot when you tap them."),
+    Hint(.5f, "Home keeps today’s trail", "Every page of today is on it. Tap one to pick up where you were."),
+    Hint(.7f, "Tabs can nap", "Your phone keeps a few awake. The rest open at the same spot when you tap them. New tab is there too."),
     Hint(.9f, "Lost something? Rewind.", "It’s first in the menu. It brings back closed tabs, and pages you were halfway through typing on."),
 )
 

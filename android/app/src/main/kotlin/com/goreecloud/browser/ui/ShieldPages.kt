@@ -103,31 +103,38 @@ internal fun ProtectionPage(way: Way) {
     val b = way.browser; val p = b.protection; val s = b.settings; val c = look
     val week = p.week()
     var fixing by remember { mutableStateOf(false) }
-    val all = s.blockTrackers && s.cleanOpen && s.cleanShare && s.skipBetween
+    val all = s.blockTrackers && s.cleanOpen && s.cleanShare && s.skipBetween && s.notices
     Scenic("Protection", { way.to(Screen.Settings) }, if (!p.up) "Protection is not ready." else if (all) "All quiet. Everything is on." else if (s.blockTrackers) "On. Some parts are off." else "Ads and trackers can load.", 162.dp,
         "M-10 494C100 486 220 498 400 490", listOf(Pine(352f, 428f, 1f)), art = { drawPath(fence, Color(0xFFF3F8FF)); drawLine(Color(0xFFF3F8FF), Offset(-10f, 452f), Offset(400f, 452f), 5f) }) {
         Opens("shield", Tone.Blue, "Ads and trackers", if (!s.blockTrackers) "Off" else if (!p.up) "Getting ready" else if (week.stopped == 0) "On every website" else "${number(week.stopped)} stopped this week") { way.to(Screen.Ads) }
         Inset()
         Opens("cut", Tone.Gold, "Clean links", if (!s.cleanOpen && !s.cleanShare && !s.skipBetween) "Off" else if (week.cleaned == 0) "Links lose what follows you" else "${times(week.cleaned, "link")} cleaned this week") { way.to(Screen.Links) }
-        if (s.localSince > 0) { Inset(); Opens("layers", Tone.Sky, "Local copies", "Trying it out, from GoreeCloud Labs") { way.local = Screen.Protection; way.to(Screen.Local) } }
+        Inset()
+        Opens("cookie", Tone.Sky, "Cookie notices", if (!s.notices && !s.nags) "Off" else if (!s.notices) "Only pop-ups are removed" else if (s.noticesNo) "Removed, and told no" else "Hidden") { way.to(Screen.Notices) }
+        if (s.localSince > 0) { Inset(); Opens("layers", Tone.Blue, "Local copies", "Trying it out, from GoreeCloud Labs") { way.local = Screen.Protection; way.to(Screen.Local) } }
         Column(Modifier.padding(top = 22.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.field).padding(18.dp, 16.dp)) {
             Say("Something not working?", size = 16.sp, weight = FontWeight.Bold)
             Say("Turn protection off for one site. It stays on everywhere else.", Modifier.padding(top = 3.dp, bottom = 12.dp), color = c.soft)
             Wide("Fix a broken site", Modifier.fillMaxWidth(), c.pick, c.fg) { fixing = true }
         }
     }
-    if (fixing) Rise({ fixing = false }) {
-        val now = b.current?.takeIf { !it.private }
-        val sites = (listOfNotNull(now) + b.tabs.filter { !it.private }).filter { it.url.isNotEmpty() && !p.isFree(it.url) }.distinctBy { Pages.site(it.url) }.take(6)
-        Title(if (sites.isEmpty()) "Open the site first" else "Which site is broken?", size = 22.sp)
-        Say(if (sites.isEmpty()) "Then come back here, or tap the number in its address bar." else "Ads and trackers can load there until you turn protection back on.", Modifier.padding(top = 6.dp, bottom = 10.dp), 16.sp, c.soft)
-        sites.forEach { tab ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { fixing = false; b.select(tab); p.free(tab.url, keep = true); way.page() }.padding(horizontal = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Glyph("sign", c.link); Say(Pages.site(tab.url), Modifier.weight(1f), 16.sp, weight = FontWeight.SemiBold); Glyph("next", c.soft, 20.dp)
-            }
+    if (fixing) Which(way, "Which site is broken?", "Ads and trackers can load there until you turn protection back on.", "Then come back here, or tap the number in its address bar.", { !p.isFree(it) }, { fixing = false }) { p.free(it, keep = true) }
+}
+
+/** Asks for one of the sites that are open now, goes there and does what was asked. */
+@Composable
+private fun Which(way: Way, title: String, words: String, none: String, fits: (String) -> Boolean, onAway: () -> Unit, onPick: (String) -> Unit) = Rise(onAway) {
+    val b = way.browser; val c = look
+    val now = b.current?.takeIf { !it.private }
+    val sites = (listOfNotNull(now) + b.tabs.filter { !it.private }).filter { it.url.isNotEmpty() && fits(it.url) }.distinctBy { Pages.site(it.url) }.take(6)
+    Title(if (sites.isEmpty()) "Open the site first" else title, size = 22.sp)
+    Say(if (sites.isEmpty()) none else words, Modifier.padding(top = 6.dp, bottom = 10.dp), 16.sp, c.soft)
+    sites.forEach { tab ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { onAway(); b.select(tab); onPick(tab.url); way.page() }.padding(horizontal = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Glyph("sign", c.link); Say(Pages.site(tab.url), Modifier.weight(1f), 16.sp, weight = FontWeight.SemiBold); Glyph("next", c.soft, 20.dp)
         }
-        Wide("Close", Modifier.padding(top = 10.dp).fillMaxWidth(), c.pick, c.fg) { fixing = false }
     }
+    Wide("Close", Modifier.padding(top = 10.dp).fillMaxWidth(), c.pick, c.fg) { onAway() }
 }
 
 /** "today", "on Monday" or "on 3 December". */
@@ -258,6 +265,57 @@ internal fun LinksPage(way: Way) {
         val n = p.week().cleaned
         Say("It all happens on this phone." + if (n > 0) " ${times(n, "link")} cleaned this week." else "", Modifier.padding(start = 4.dp, end = 4.dp, top = 14.dp), color = c.soft)
     }
+}
+
+// ---- Cookie notices
+
+/** A small page, with a notice over it or without. */
+@Composable
+private fun Leaf(notice: Boolean) = Box(Modifier.size(142.dp, 168.dp).shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Color.White)) {
+    Canvas(Modifier.fillMaxSize()) {
+        val s = size.width / 142f
+        withTransform({ scale(s, s, Offset.Zero) }) {
+            drawRect(Color(0xFFF3E2C7), size = androidx.compose.ui.geometry.Size(142f, 64f))
+            drawOval(Color(0xFFB9722D), Offset(22f, 10f), androidx.compose.ui.geometry.Size(98f, 58f))
+            listOf(46f, 68f, 90f).forEach { drawLine(Color(0xFFF3E2C7), Offset(it - 6, 26f), Offset(it + 8, 46f), 6f) }
+            drawRect(Color.White, Offset(0f, 64f), androidx.compose.ui.geometry.Size(142f, 104f))
+            fun bar(y: Float, w: Float, tall: Float, color: Color) = drawRoundRect(color, Offset(13f, y), androidx.compose.ui.geometry.Size(w, tall), androidx.compose.ui.geometry.CornerRadius(tall / 2))
+            bar(78f, 104f, 8f, Navy); bar(92f, 62f, 8f, Navy); listOf(112f to 116f, 124f to 108f, 136f to 92f).forEach { (y, w) -> bar(y, w, 5f, Color(0xFFD9DEE6)) }
+            if (notice) {
+                drawRoundRect(Color(0xFF3A4352), Offset(8f, 104f), androidx.compose.ui.geometry.Size(126f, 56f), androidx.compose.ui.geometry.CornerRadius(12f))
+                drawRoundRect(Color.White, Offset(20f, 116f), androidx.compose.ui.geometry.Size(84f, 6f), androidx.compose.ui.geometry.CornerRadius(3f))
+                drawRoundRect(Color(0xFF8C96A6), Offset(20f, 132f), androidx.compose.ui.geometry.Size(102f, 18f), androidx.compose.ui.geometry.CornerRadius(9f))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun NoticesPage(way: Way) {
+    val p = way.browser.protection; val s = way.browser.settings; val c = look
+    var asking by remember { mutableStateOf(false) }
+    Scenic("Cookie notices", { way.to(Screen.Protection) }, "Browser says no, so you don’t have to.", 132.dp) {
+        Row(Modifier.padding(top = 8.dp, bottom = 18.dp).fillMaxWidth().clearAndSetSemantics { contentDescription = "Example: a page with a cookie notice over it becomes the same page without one" }, Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Leaf(true); Box(Modifier.size(44.dp).background(Gold, CircleShape), Alignment.Center) { Glyph("arrow", Navy, 22.dp, weight = 2.3f) }; Leaf(false)
+        }
+        Flips("cookie", Tone.Blue, "Remove cookie notices", if (!s.notices) "Every website shows its own" else if (p.noticing.isEmpty()) "On every website" else "On, except on ${times(p.noticing.size, "site")}", s.notices) { s.notices = it; p.tell() }
+        if (s.notices) { Inset(); Flips("no", Tone.Sky, "Say no for me", if (s.noticesNo) "Only the needed ones stay" else "Notices are only hidden", s.noticesNo) { s.noticesNo = it; p.tell() } }
+        Inset(); Flips("nags", Tone.Gold, "Remove other interruptions", "Newsletter and app pop-ups", s.nags) { s.nags = it; p.tell() }
+        Say("Browser never agrees for you. What a website asks money or a sign-in for stays as it is.", Modifier.padding(top = 8.dp), 14.sp, c.soft)
+        if (p.noticing.isNotEmpty()) {
+            Head("Shown on these sites", 22.dp)
+            p.noticing.forEachIndexed { i, (site, day) ->
+                if (i > 0) Inset()
+                Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(vertical = 9.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Tile("sign", Tone.Gold); Label(site, "You asked for it ${whenDay(day)}"); Tap("x", "Remove notices on $site again") { p.notices("https://$site/", show = false) } }
+            }
+        }
+        Column(Modifier.padding(top = 18.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.field).padding(18.dp, 16.dp)) {
+            Say("A page won’t scroll or open?", size = 16.sp, weight = FontWeight.Bold)
+            Say("Show its notices again. Only on that site.", Modifier.padding(top = 3.dp, bottom = 12.dp), color = c.soft)
+            Wide("Fix a broken site", Modifier.fillMaxWidth(), c.pick, c.fg) { asking = true }
+        }
+    }
+    if (asking) Which(way, "Which site is broken?", "It shows its cookie notice and pop-ups again. Ads stay out.", "Then come back here.", { u -> p.noticing.none { it.first == Pages.site(u) } }, { asking = false }) { p.notices(it, show = true) }
 }
 
 // ---- GoreeCloud Labs

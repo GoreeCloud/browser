@@ -72,6 +72,24 @@ def remove_probe(*paths):
             probe_requests.pop(path, None)
 
 
+OVER = "position:fixed;left:0;right:0;bottom:0;background:#fff;z-index:9999;padding:20px;font-size:20px"
+def notice(kind):
+    """A page with something over it. Its title says which button was pressed, and whether the page can scroll."""
+    press = lambda what, label, more="": f"<button {more} onclick=\"window.said='{what}';document.getElementById('n').remove();document.body.style.overflow=''\">{label}</button> "
+    parts = {
+        "maker": f'<div id="n"><div id="onetrust-consent-sdk" style="{OVER}">We value your cookies. {press("yes", "Accept", "id=onetrust-accept-btn-handler")}{press("no", "Reject All", "id=onetrust-reject-all-handler")}</div></div>',
+        "stranger": f'<div id="n" style="{OVER}">Wir verwenden Cookies. {press("yes", "Alle akzeptieren")}{press("no", "Alle ablehnen")}</div>',
+        "yesonly": f'<div id="n" style="{OVER}">This site uses cookies. {press("yes", "OK")}</div>',
+        "pay": f'<div id="n" style="{OVER}">Accept cookies, or read without ads for 4,99 € per month. {press("yes", "Accept")}{press("paid", "Subscribe")}</div>',
+        "wall": f'<div id="n" role="dialog" style="{OVER};top:0">Subscribe to continue reading. {press("paid", "Subscribe")}</div>',
+        "letter": f'<div id="n" role="dialog" style="{OVER}">Join our newsletter for 10% off. <input type="email"> {press("joined", "Sign up")}{press("closed", "×", "aria-label=Close")}</div>',
+        "frame": '<div id="n"><div id="sp_message_container_1"><iframe src="/framed" style="position:fixed;left:0;right:0;bottom:0;width:100%;height:200px;background:#fff;z-index:9999"></iframe></div></div>',
+    }
+    tell = "setInterval(()=>{const n=document.getElementById('n'),e=n&&(n.querySelector('#onetrust-consent-sdk,iframe')||n);document.title=(window.said||'nothing')+(e&&e.getBoundingClientRect().height>1&&getComputedStyle(e).opacity!=='0'?' there':' gone')+(getComputedStyle(document.body).overflowY==='hidden'?' stuck':' free')},200)"
+    return f"<meta name=viewport content='width=device-width'><title>start</title><body style='overflow:hidden'><main><h1>A page</h1>{'<p>Snow kept falling.</p>' * 60}</main>{parts[kind]}<script>{tell}</script>"
+FRAMED = "<body>We and our partners use cookies. <button onclick=\"document.title='yes'\">Accept all</button><button onclick=\"parent.postMessage('no','*');parent.said='no'\">Reject all</button>"
+
+
 class Site(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -142,6 +160,8 @@ class Site(http.server.BaseHTTPRequestHandler):
                 pass
             return
         body = {"/transfer": ASK.replace("/file.bin", "/interrupted.bin"), "/story": STORY, "/note": NOTE, "/ask": ASK, "/pinned": PINNED, "/shop": SHOP, "/lib": lib() if self.path.startswith("/lib") else "", "/tag.js": "document.title='ad loaded'", "/list.txt": "# A test list\n0.0.0.0 ads.localhost\n0.0.0.0 tracker.example\n", "/key": KEY, "/slow": STORY, "/again": "<title>Second page</title><h1>Second page</h1>"}.get(self.path.split("?")[0])
+        if self.path.startswith("/notice?"): body = notice(self.path.split("?")[1].split("&")[0])
+        if self.path == "/framed": body = FRAMED
         if self.path == "/slow": time.sleep(slow["page"])
         self.send_response(200 if body else 404)
         data = (body or "").encode()
@@ -281,6 +301,10 @@ def clear_way():
 
 
 def back(): shell("input keyevent 4"); time.sleep(.8)
+def new_tab(): tap("Tabs, "); tap("New tab", exact=True)
+def hold(label):
+    n = until(lambda: find(label), 12); x, y = (n.box[0] + n.box[2]) // 2, (n.box[1] + n.box[3]) // 2
+    shell(f"input swipe {x} {y} {x} {y} 900"); time.sleep(.9)
 def tab(): s = control("status"); return s["tabs"][s["selected"]] if s["selected"] >= 0 else {}
 def loaded(url, seconds=40): return until(lambda: (t := tab()) and url in t["url"] and not t["loading"] and (t["title"] or t["problem"]) and t, seconds)
 
@@ -305,7 +329,7 @@ def setup():
     tap("Search with Brave"); tap("Startpage", exact=True)
     tap("Next", exact=True); check("The last step says what is kept", seen("It all stays on this phone")); shot("Setup3"); inspect("Setup 3")
     tap("Start", exact=True); check("Setup ends on Home", seen("Your trail starts here")); shot("HomeFirst"); inspect("Home")
-    tap("New Tab", exact=True); check("New Tab is a page of its own", seen("Put the places you go most")); shot("NewTabFirst"); inspect("New Tab, the first time")
+    new_tab(); check("New Tab is a page of its own", seen("Put the places you go most")); shot("NewTabFirst"); inspect("New Tab, the first time")
     check("Setup is not shown again", control("status")["setup"])
 
 
@@ -318,18 +342,18 @@ def browse():
     tap("Menu", exact=True); seen("Bring back a tab"); shot("Menu"); inspect("Menu"); tap("Find", exact=True)
     shell("input text marmot"); check("Find in page counts the matches", seen("1 of 1")); shot("Find"); tap("Close find")
     shell("input swipe 500 1500 500 500 250"); time.sleep(1.2)
-    here = screen(); check("Both bars step aside while reading", not find("All Tabs", here) and not find("Change address", here)); shot("Reading")
-    shell("input swipe 500 700 500 1300 250"); check("Both bars come back", seen("All Tabs", 6) and find("Change address")); shot("BarsBack")
+    here = screen(); check("Both bars step aside while reading", not find("Tabs, ", here) and not find("Change address", here)); shot("Reading")
+    shell("input swipe 500 700 500 1300 250"); check("Both bars come back", seen("Tabs, ", 6) and find("Change address")); shot("BarsBack")
     tap("Menu", exact=True); tap("Bookmark", exact=True); check("A page can be bookmarked", control("status")["bookmarks"] == 1)
     tap("Menu", exact=True); tap("Desktop site"); time.sleep(2); tap("Menu", exact=True); check("The desktop site turns on", find("On", exact=True)); back()
 
 
 def rewind():
     before = len(control("status")["tabs"])
-    tap("All Tabs, "); seen("Closed something"); tap("New Tab", exact=True); check("New Tab opens from All Tabs", seen("Where to?")); go(f"localhost:{PORT}/ask"); loaded("/ask")
-    tap("All Tabs, "); seen("Awake"); inspect("All Tabs"); tap("Close waiting") if find("Close waiting") else tap("Close Cedar Loop")
+    new_tab(); check("New tab opens from Tabs", seen("Where to?")); go(f"localhost:{PORT}/ask"); loaded("/ask")
+    tap("Tabs, "); seen("Awake"); inspect("Tabs"); tap("Close waiting") if find("Close waiting") else tap("Close Cedar Loop")
     check("Closing a tab works", until(lambda: len([t for t in control("status")["tabs"] if t["url"]]) == before, 6))
-    tap("Closed something"); check("The closed tab is in Rewind", seen("You closed Cedar Loop")); inspect("Rewind")
+    tap("Rewind. Bring back"); check("The closed tab is in Rewind", seen("You closed Cedar Loop")); inspect("Rewind")
     tap("You closed Cedar Loop"); check("Rewind brings it back", loaded("/ask"), tab())
 
 
@@ -605,9 +629,9 @@ def private():
     control("settings", privateScreenshots=False)
     tap("Search privately"); time.sleep(1); shell(f"input text 'localhost:{PORT}/again'"); shell("input keyevent 66"); loaded("/again")
     check("Private pages leave no trail", control("status")["visits"] == visits)
-    tap("All Tabs, "); check("Private tabs have their own list", seen("Private, 1")); tap("Close all private tabs")
+    tap("Tabs, "); check("Private tabs have their own list", seen("Private, 1")); tap("Close all", exact=True); check("Closing private tabs asks first", seen("Close all private tabs?")); tap("Close 1 tab", exact=True)
     check("Closing them leaves nothing", not any(t["private"] for t in control("status")["tabs"]))
-    tap("Closed something"); check("Rewind never saw it", not find("Second page")); back()
+    tap("Rewind. Bring back"); check("Rewind never saw it", not find("Second page")); back()
 
 
 def broken():
@@ -860,7 +884,7 @@ def pause_on_home():
     control("flush"); restart(); time.sleep(16)
     s = control("status")
     check("Sixteen seconds on Home raise no alarm", not s["shield"]["startupFailed"] and s["opened"] == -1, (s["shield"]["startupFailed"], s["opened"]))
-    tap("New Tab", exact=True)
+    new_tab()
     check("The first touch gets protection ready, with no page open", until(lambda: (s := control("status"))["ready"] and s["opened"] > 0 and not any(t["live"] for t in s["tabs"]), 40), control("status")["opened"])
     control("open", url=f"{HOME}/again"); check("The first page then opens", loaded("/again")); check("Without a warning", not find("Protection isn’t ready"))
 
@@ -871,11 +895,12 @@ def own_pages(mode):
     control("sample")
     restart()
     control("sample"); time.sleep(1)
-    tap("All Tabs, "); seen("Asleep"); shot(f"Tabs-{mode}"); inspect(f"All Tabs, {mode}")
-    tap("Select", exact=True); tap("Bus 14 times"); shot(f"Select-{mode}"); tap("Cancel", exact=True)
-    tap("New Tab", exact=True); check(f"The signpost shows the places and what was closed, {mode}", seen("Where to?") and find("Harbor Library") and find("Just closed")); shot(f"NewTab-{mode}"); inspect(f"New Tab, {mode}")
+    tap("Tabs, "); seen("Asleep"); shot(f"Tabs-{mode}"); inspect(f"Tabs, {mode}")
+    tap("Group tabs", exact=True); tap("Bus 14 times"); check(f"Tabs can be chosen for a group, {mode}", seen("1 selected") and find("Group 1 tab")); shot(f"Group-{mode}"); inspect(f"Choosing tabs, {mode}"); tap("Stop choosing")
+    hold("Bus 14 times"); check(f"Holding a tab chooses several, {mode}", seen("1 selected") and find("Close 1 tab")); shot(f"Select-{mode}"); tap("Stop choosing")
+    tap("New tab", exact=True); check(f"The signpost shows the places and what was closed, {mode}", seen("Where to?") and find("Harbor Library") and find("Just closed")); shot(f"NewTab-{mode}"); inspect(f"New Tab, {mode}")
     tap("Edit", exact=True); shot(f"NewTabEdit-{mode}"); tap("Done", exact=True)
-    tap("Menu", exact=True); tap("Home", exact=True); check(f"Home opens from the menu, {mode}", seen("Today’s trail")); shot(f"Home-{mode}"); inspect(f"Home, {mode}")
+    tap("Home", exact=True); check(f"Home opens from the bar, {mode}", seen("Today’s trail")); shot(f"Home-{mode}"); inspect(f"Home, {mode}")
     tap("Search or type an address"); shell("input text winter"); seen("Go to this address", 2); time.sleep(1.5); here = screen(); check(f"Typing finds open tabs, bookmarks and earlier pages, {mode}", find("Open in a tab", here) and find("Your bookmarks", here) and find("Today", here)); shot(f"Address-{mode}"); inspect(f"Address, {mode}"); back(); back() if find("Your bookmarks") else None
     tap("Menu", exact=True); shot(f"Menu-{mode}"); inspect(f"Menu, {mode}"); tap("Bring back a tab"); seen("Go back to any moment"); shot(f"Rewind-{mode}"); back()
     for item, there in (("Downloads", "Saved in your phone"), ("Bookmarks", "Find a bookmark"), ("Settings", "Find a setting")):
@@ -889,7 +914,7 @@ def own_pages(mode):
     for item, there in (("stopped this week", "Something not working?"), ("Try it before", "Tell me about new ones")):
         reach(item); tap(item); check(f"{item} opens, {mode}", seen(there)); shot(f"{'Protection' if 'week' in item else 'Labs'}-{mode}"); inspect(f"{item}, {mode}")
         if "week" in item:
-            for name, words in (("Ads and trackers", "Block ads and trackers"), ("Clean links", "Skip the middleman")): tap(name, exact=True); check(f"{name} opens, {mode}", seen(words)); shot(f"{name.split()[0]}-{mode}"); inspect(f"{name}, {mode}"); back()
+            for name, words in (("Ads and trackers", "Block ads and trackers"), ("Clean links", "Skip the middleman"), ("Cookie notices", "Say no for me")): tap(name, exact=True); check(f"{name} opens, {mode}", seen(words)); shot(f"{name.split()[0]}-{mode}"); inspect(f"{name}, {mode}"); back()
         else: tap("How it works"); check(f"Local copies opens, {mode}", seen("Many websites load")); shot(f"Local-{mode}"); inspect(f"Local copies, {mode}"); back()
         back()
     back()
@@ -918,24 +943,59 @@ def settings():
 def places():
     """The signpost: add a place, open it, change it, take it away."""
     for _ in range(len(control("status")["tabs"])): control("close", index=0)
-    control("sample"); tap("New Tab", exact=True); seen("Where to?")
+    control("sample"); new_tab(); seen("Where to?")
     reach("Add a place"); tap("Add a place", exact=True); check("Places can be typed or picked", seen("Or pick one")); shot("AddPlace"); inspect("Add a place")
     tap("library.example") if find("library.example") else tap("Address", exact=True); shell(f"input text localhost:{PORT}/again"); time.sleep(.6); shot("AddPlaceTyped"); check("The Add button stays above the keyboard", find("Add Localhost")); tap("Add Localhost")
     got = control("status")["places"]; check("The new place is on the signpost", len(got) == 5 and got[4]["url"].endswith("/again"), got); shot("FivePlaces")
-    tap(f"localhost"); check("One tap goes there", loaded("/again"), tab()); tap("New Tab", exact=True); seen("Where to?")
-    tap("Home", exact=True); check("The Home button opens Home", seen("Today’s trail")); tap("New Tab", exact=True); seen("Where to?")
+    tap(f"localhost"); check("One tap goes there", loaded("/again"), tab()); new_tab(); seen("Where to?")
+    tap("Home", exact=True); check("The Home button opens Home", seen("Today’s trail")); tap("Menu", exact=True); tap("New Tab", exact=True); check("The menu opens a new tab too", seen("Where to?"))
     tap("Edit", exact=True); tap("Change Harbor Library"); check("A place can be changed", seen("Change this place")); shot("ChangePlace"); inspect("Change a place"); tap("Remove", exact=True)
     check("And taken away", [p["title"] for p in control("status")["places"]][0] == "Overnight bread"); tap("Done", exact=True)
     tap("Bring back"); check("What was just closed comes back", until(lambda: "slowlight.example/low" in tab().get("url", ""), 10), tab())
 
 
+def groups():
+    """Tabs can be put together, named, opened as a group, changed and taken apart. A restart keeps them."""
+    for _ in range(len(control("status")["tabs"])): control("close", index=0)
+    for page in ("story", "again", "note"): control("open", url=f"{HOME}/{page}"); loaded(f"/{page}")
+    of = lambda: {t["url"].rsplit("/", 1)[1]: t["group"] for t in control("status")["tabs"] if t["url"]}
+    tap("Tabs, "); check("Each tab shows its page", until(lambda: find("Second page") and control("status")["tabs"][-1]["pictured"], 10), [t["pictured"] for t in control("status")["tabs"]])
+    tap("Group tabs", exact=True); check("Nothing can be grouped before tabs are chosen", find("Choose tabs to group")); tap("Second page"); tap("Twelve books"); check("It counts them", seen("2 selected"))
+    tap("Name the group", exact=True); shell("input text Winter%strip"); time.sleep(.5); check("The button stays above the keyboard", find("Group 2 tabs")); shot("GroupNamed"); keyboard_away(); tap("Plum", exact=True); tap("Group 2 tabs", exact=True)
+    check("Both tabs are in the group", of() == {"story": "Winter trip", "again": "Winter trip", "note": ""}, of()); check("The list shows it once", seen("2 tabs in this group")); shot("Grouped"); inspect("Tabs with a group")
+    tap("2 tabs in this group"); check("A group opens", seen("More for the group Winter trip") and find("Second page") and not find("Private, ")); shot("GroupOpen"); inspect("An open group")
+    tap("New tab", exact=True); go(f"localhost:{PORT}/ask"); loaded("/ask"); check("A new tab there joins the group", of().get("ask") == "Winter trip", of())
+    control("flush"); time.sleep(2); restart(); check("A restart keeps the group", of().get("ask") == "Winter trip" and of().get("note") == "", of())
+    tap("Tabs, "); tap("More for the group Winter trip"); tap("Change name or color"); tap("Name the group", exact=True); shell("input keyevent KEYCODE_MOVE_END; input keyevent --longpress 67 67 67 67"); shell("input text pack"); keyboard_away(); tap("Save", exact=True)
+    check("Its name can be changed", of()["ask"] not in ("", "Winter trip") and of()["ask"].endswith("pack"), of())
+    tap("More for the group"); tap("Take the tabs out"); check("It can be taken apart, and its tabs stay", set(of().values()) == {""} and len(of()) == 4, of())
+    tap("Group tabs", exact=True); tap("Second page"); tap("Group 1 tab", exact=True); check("Without a name it gets a number", of()["again"] == "Group 1", of())
+    tap("More for the group Group 1"); tap("Close its tab"); check("Closing its tabs ends it", until(lambda: "again" not in of(), 6) and not find("Group 1", exact=True), of()); back()
+
+
+def notices():
+    """Cookie notices go and hear no. What asks for money stays. Each page says what was pressed on it."""
+    wait = lambda want, kind: (control("open", url=f"{HOME}/notice?{kind}"), until(lambda: tab().get("title", "") == want, 15), tab().get("title"))[1:]
+    for name, kind, want in (("A well-known notice hears no", "maker", "no gone free"), ("So does an unknown one in German", "stranger", "no gone free"), ("One that can only be agreed to is hidden, not agreed to", "yesonly", "nothing gone free"),
+                             ("A newsletter pop-up is closed", "letter", "closed gone free"), ("A notice in a frame hears no", "frame", "no gone free")):
+        got = wait(want, kind); check(name, got[0], got[1])
+    shot("NoticeGone")
+    for name, kind in (("Pay or accept stays as it is", "pay"), ("A paywall stays as it is", "wall")):
+        control("open", url=f"{HOME}/notice?{kind}"); time.sleep(6); check(name, tab()["title"] == "nothing there stuck", tab()["title"])
+    control("shield", notices=False); control("open", url=f"{HOME}/notice?maker&off"); time.sleep(5); check("Turned off, a notice stays", tab()["title"] == "nothing there stuck", tab()["title"]); control("shield", notices=True)
+    control("shield", show=f"{HOME}/"); control("open", url=f"{HOME}/notice?maker&site"); time.sleep(5); check("A site can show its notices again", tab()["title"] == "nothing there stuck", tab()["title"])
+    tap("Menu", exact=True); tap("Settings", exact=True); reach("Ads, trackers"); tap("Protection", exact=True); tap("Cookie notices", exact=True); reach("Remove notices on localhost again"); check("It is on the list", find("Shown on these sites")); shot("NoticesSite"); inspect("Cookie notices with a site")
+    tap("Remove notices on localhost again"); back(); back(); back(); got = wait("no gone free", "maker&again"); check("And lose them again", got[0], got[1])
+    control("open", url=f"{HOME}/notice?maker&private", private=True); check("Private tabs too", until(lambda: tab().get("title") == "no gone free", 15), tab().get("title")); control("close", index=control("status")["selected"])
+
+
 def close_all():
     """One button closes every open tab, after a question, and leaves private tabs alone."""
     control("sample"); control("open", url=f"{HOME}/again", private=True, select=False); mine = lambda: [t for t in control("status")["tabs"] if t["url"] and not t["private"]]; secret = lambda: [t for t in control("status")["tabs"] if t["url"] and t["private"]]
-    before, hidden = len(mine()), len(secret()); tap("All Tabs, "); tap("Open, "); tap("Close all", exact=True)
+    before, hidden = len(mine()), len(secret()); tap("Tabs, "); tap("Open, "); tap("Close all", exact=True)
     check("Close all asks first", seen(f"Close all {before} open tabs?")); shot("CloseAll"); inspect("Close all"); tap("Keep", exact=True); check("Keep closes nothing", len(mine()) == before, len(mine()))
     tap("Close all", exact=True); tap(f"Close {before} tabs", exact=True); check("Close all closes every open tab", until(lambda: not mine(), 10), len(mine())); check("Private tabs stay open", hidden and len(secret()) == hidden, (hidden, len(secret())))
-    tap("Private, "); tap("Close all private tabs"); control("open", url=f"{HOME}/story"); loaded("/story")
+    tap("Private, "); tap("Close all", exact=True); tap("Close 1 tab", exact=True); control("open", url=f"{HOME}/story"); loaded("/story")
     tap("Menu", exact=True); tap("Bring back a tab"); check("Rewind still has what was closed", seen("You closed")); back()
 
 
@@ -951,14 +1011,14 @@ def bars():
     """Where a website starts and ends while the bars are there, and while they are not."""
     control("open", url=f"{HOME}/pinned"); loaded("/pinned"); time.sleep(1.5)
     def edge(word): n = find(word); return n and n.box
-    top, nav, first, pinned = edge("Change address"), edge("All Tabs"), edge("First line of the page"), edge("Pinned to the bottom")
+    top, nav, first, pinned = edge("Change address"), edge("Tabs, "), edge("First line of the page"), edge("Pinned to the bottom")
     check("The page starts under the top bar", first and first[1] >= top[3], (top, first)); check("What a website pins to the bottom stays above the lower bar", pinned and pinned[3] <= nav[1] + 4, (nav, pinned)); shot("Pinned")
-    shell("input swipe 500 1500 500 900 300"); time.sleep(1.5); check("The bars are gone", not find("All Tabs")); now = rows((204, 153, 255)); check("Pinned things move down with the bar", now and now[1] > nav[3] and now[1] >= EDGE - 6, (nav, now)); shot("PinnedAway")
+    shell("input swipe 500 1500 500 900 300"); time.sleep(1.5); check("The bars are gone", not find("Tabs, ")); now = rows((204, 153, 255)); check("Pinned things move down with the bar", now and now[1] > nav[3] and now[1] >= EDGE - 6, (nav, now)); shot("PinnedAway")
     for _ in range(9): shell("input swipe 500 1900 500 300 90")
-    time.sleep(2); calm = [bool(find("All Tabs")) for _ in range(4)]; check("The bars stay calm at the end of a page", len(set(calm)) == 1, calm); shot("PinnedEnd"); last, foot = rows((51, 255, 221)), rows((204, 153, 255)); check("The last line can be read", last and foot and last[1] < foot[0], (last, foot))
+    time.sleep(2); calm = [bool(find("Tabs, ")) for _ in range(4)]; check("The bars stay calm at the end of a page", len(set(calm)) == 1, calm); shot("PinnedEnd"); last, foot = rows((51, 255, 221)), rows((204, 153, 255)); check("The last line can be read", last and foot and last[1] < foot[0], (last, foot))
     if not calm[0]: shell("input swipe 500 900 500 1200 200"); time.sleep(1)
-    check("The Home button is beside the address", (home := edge("Home")) and home[2] <= edge("Change address")[0], (home, edge("Change address")))
-    check("A small move up brings both back", find("All Tabs") and find("Change address"))
+    check("Home is in the bar at the bottom", (home := edge("Home")) and home[1] >= edge("Change address")[3] and abs(home[1] - edge("Tabs, ")[1]) < 4, (home, edge("Change address")))
+    check("A small move up brings both back", find("Tabs, ") and find("Change address"))
     # Slow and quick swipes from the very top: the page follows the whole finger, and the bars leave once, without flicker.
     moved = []
     for pace in (150, 400, 900, 1800):
@@ -971,8 +1031,8 @@ def bars():
     check("The page goes along and never jumps back", all(m >= 400 for _, m, *_ in moved), moved)
     check("The bars leave once, without flicker", all(t == 1 for _, _, t, _ in moved), moved)
     control("open", url=f"{HOME}/pinned?last"); loaded("/pinned?last"); time.sleep(1)
-    control("sample"); [control("open", url=f"{HOME}/again?{i}", select=False) for i in range(9)]; tap("All Tabs, "); seen("Select"); shell("input swipe 500 1600 500 700 200"); time.sleep(1); check("The bar steps aside in a long list", not find("New Tab", exact=True)); shot("TabsLong")
-    shell("input swipe 500 900 500 1300 200"); time.sleep(1); check("And comes back there too", find("New Tab", exact=True)); back()
+    control("sample"); [control("open", url=f"{HOME}/again?{i}", select=False) for i in range(9)]; tap("Tabs, "); seen("Group tabs"); shell("input swipe 500 1600 500 700 200"); time.sleep(1); check("The bar steps aside in a long list", not find("New tab", exact=True)); shot("TabsLong")
+    shell("input swipe 500 900 500 1300 200"); time.sleep(1); check("And comes back there too", find("New tab", exact=True)); back()
 
 
 def moves():
@@ -992,7 +1052,7 @@ def moves():
 
 def big_text():
     shell("cmd uimode night no; settings put system font_scale 2.0"); restart(); control("sample"); time.sleep(1)
-    tap("All Tabs, "); shot("Big-Tabs"); tap("New Tab", exact=True); shot("Big-NewTab"); inspect("New Tab at twice the text size"); tap("Menu", exact=True); shot("Big-Menu"); tap("Home", exact=True); shot("Big-Home"); tap("Menu", exact=True); reach("Settings", exact=True); tap("Settings", exact=True); shot("Big-Settings"); inspect("Settings at twice the text size"); [(shell("input swipe 500 1900 500 700 600"), time.sleep(1), shot(f"Big-Settings{i}")) for i in range(1, 5)]; back()
+    tap("Tabs, "); shot("Big-Tabs"); inspect("Tabs at twice the text size"); tap("New tab", exact=True); shot("Big-NewTab"); inspect("New Tab at twice the text size"); tap("Menu", exact=True); shot("Big-Menu"); back(); tap("Home", exact=True); shot("Big-Home"); tap("Menu", exact=True); reach("Settings", exact=True); tap("Settings", exact=True); shot("Big-Settings"); inspect("Settings at twice the text size"); [(shell("input swipe 500 1900 500 700 600"), time.sleep(1), shot(f"Big-Settings{i}")) for i in range(1, 5)]; back()
     control("settings", ready=False); restart(); seen("Browse anywhere"); shot("Big-Setup"); check("Setup can be finished at twice the text size", find("Set up", exact=True) and find("Skip", exact=True))
     control("settings", ready=True); shell("settings put system font_scale 1.0")
 
@@ -1063,8 +1123,8 @@ def main():
     if args.apk: print(adb("install", "-r", "--user", "0", args.apk, timeout=600).strip())
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     restart()
-    steps = [setup, browse, rewind, questions, downloads, private, trackers, shield, startup_gate, pause_on_home, identity_fallback, passkeys, broken, widgets, bars, places, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
-    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "shield", "startup-gate", "pause", "identity", "passkeys", "broken", "widgets", "bars", "places", "close", "settings", "server", "moves", "light", "dark", "big"]
+    steps = [setup, browse, rewind, questions, downloads, private, trackers, shield, startup_gate, pause_on_home, identity_fallback, passkeys, broken, widgets, bars, places, groups, notices, close_all, settings, server, moves, lambda: own_pages("light"), lambda: own_pages("dark"), big_text]
+    names = ["setup", "browse", "rewind", "questions", "downloads", "private", "trackers", "shield", "startup-gate", "pause", "identity", "passkeys", "broken", "widgets", "bars", "places", "groups", "notices", "close", "settings", "server", "moves", "light", "dark", "big"]
     if args.kills: steps, names = steps + [kills], names + ["kills"]
     for name, step in zip(names, steps):
         if args.only and name not in args.only.split(","): continue

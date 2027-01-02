@@ -41,6 +41,7 @@ class Shield {
   constructor() {
     this.on = false; this.lists = []; this.off = new Set();
     this.clean = false; this.skip = false;
+    this.notices = null;
     this.local = false; this.strict = false; this.parts = {}; this.makers = new Set();
   }
   static host(url) {
@@ -49,6 +50,13 @@ class Shield {
   static site(host) { return host.replace(/^www\./, ""); }
   /** The page someone sees, also for a request from a frame inside it. */
   static page(d) { return Shield.host(d.frameAncestors?.length ? d.frameAncestors.at(-1).url : d.documentUrl || d.originUrl || ""); }
+
+  /** What the part inside a page may take away there, or null for nothing. [host] is the page someone sees. */
+  quiet(host) {
+    const n = this.notices, site = Shield.site(host || "");
+    if (!n || !site || !(n.hide || n.others) || n.off.includes(site) || this.off.has(site)) return null;
+    return { hide: !!n.hide, refuse: !!n.refuse, others: !!n.others };
+  }
 
   /** null lets it pass. Otherwise { stop: host }, { to: address } or { part: name }. */
   verdict(d) {

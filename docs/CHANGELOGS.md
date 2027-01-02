@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**2027-01-02 — A new bar, Tabs with pictures, and no more cookie notices**
+
+- The bar at the bottom holds Back, Forward, Home, Tabs and Menu. Home left its place beside the address, which now takes the whole width.
+- Tabs shows a picture of every page. Its own toolbar has New tab, New private tab, Close all and Group tabs, and takes the place of the bar there. New Tab is also first in the menu.
+- Tabs can be put together in a group with a name and a color. A group opens by itself, and a new tab or a link opened there joins it. Names stay on the phone, encrypted. Groups of private tabs are never written down.
+- Holding a tab chooses several, to bookmark or close them.
+- Cookie notices go away from the start. Browser presses the button that says no, and hides a notice that has none. It never agrees. Newsletter pop-ups and “open in our app” bars go too. Each part can be turned off, also for one site.
+- What a website asks money, a subscription or a sign-in for stays as it is. Browser does not get around a paywall.
+
 **2027-01-01 — Android protection start and private leftovers**
 
 - Twelve seconds on Home without opening a page no longer count as a failure. Before, the next page briefly said “Protection isn't ready” although nothing was wrong. There is no alarm on Home now.
@@ -124,6 +133,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.25 |
+| Internal document revision | rev.26 |
 | External document version | 1.0.0 |
-| Last edited | 2027-01-02T07:21:07+00:00 |
+| Last edited | 2027-01-02T13:06:24+00:00 |
