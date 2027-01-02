@@ -59,6 +59,10 @@ function settle(how, tell = () => {}) {
   const all = (from, what) => { try { return what ? [...from.querySelectorAll(what)] : []; } catch { return []; } };
   const deep = (el, what) => roots(el).flatMap(r => all(r, what)).concat(all(el, "*").filter(n => n.shadowRoot).flatMap(n => all(n.shadowRoot, what)));
   const words = el => N.tidy(el.innerText || el.value || el.textContent || el.getAttribute?.("aria-label") || "");
+  /** The same without asking for the layout, for the thousands of links a page can have. */
+  const quick = el => (el.textContent || "").length > 80 ? "" : N.tidy(el.textContent || el.value || el.getAttribute?.("aria-label") || "");
+  /** Buttons and links that were looked at before and said nothing of interest, with the length of what they said. */
+  const dull = new WeakMap(), fresh = () => all(document, press).filter(b => dull.get(b) !== (b.textContent || "").length);
   const shown = el => { const b = el.getBoundingClientRect(); return b.width > 1 && b.height > 1 && view.getComputedStyle(el).visibility !== "hidden" && view.getComputedStyle(el).display !== "none"; };
   const style = (el, name, value) => el.style?.setProperty(name, value, "important");
   const press = "button, a, [role=button], input[type=button], input[type=submit], [onclick]";
@@ -117,9 +121,10 @@ function settle(how, tell = () => {}) {
   }
 
   function strangers() {
-    for (const b of all(document, press)) {
-      const say = b.textContent?.length > 80 ? "" : words(b);
-      if (!say || say.length > 60 || !(N.no.test(say) || N.yes.test(say))) continue;
+    for (const b of fresh()) {
+      const say = quick(b);
+      if (!say || say.length > 60 || !(N.no.test(say) || N.yes.test(say) || N.inApp.test(say))) { dull.set(b, (b.textContent || "").length); continue; }
+      if (!(N.no.test(say) || N.yes.test(say))) continue;
       const el = over(b);
       if (!el || seen.has(el) || !shown(el)) continue;
       const text = el.innerText || "";
@@ -153,8 +158,8 @@ function settle(how, tell = () => {}) {
       if (!N.letter.test(el.innerText || "") || paid(el)) continue;
       seen.add(el); shut(el);
     }
-    for (const b of all(document, "a, button")) {
-      if ((b.textContent || "").length > 60 || !N.inApp.test(words(b))) continue;
+    for (const b of fresh()) {
+      if (!N.inApp.test(quick(b))) continue;
       const el = over(b);
       if (!el || seen.has(el) || !shown(el) || (el.innerText || "").length > 400 || paid(el)) continue;
       seen.add(el); shut(el);

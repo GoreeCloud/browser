@@ -302,8 +302,12 @@ def clear_way():
 
 def back(): shell("input keyevent 4"); time.sleep(.8)
 def new_tab(): tap("Tabs, "); tap("New tab", exact=True)
+def field(label):
+    """The place to type, not the words above it."""
+    n = until(lambda: next((n for n in screen().all() if n.name == label and "EditText" in (n.el.get("class") or "")), None), 12)
+    shell(f"input tap {n.box[2] - 30} {(n.box[1] + n.box[3]) // 2}"); time.sleep(.9)
 def hold(label):
-    n = until(lambda: find(label), 12); x, y = (n.box[0] + n.box[2]) // 2, (n.box[1] + n.box[3]) // 2
+    n = until(lambda: find(label, exact=True), 12); x, y = (n.box[0] + n.box[2]) // 2, (n.box[1] + n.box[3]) // 2
     shell(f"input swipe {x} {y} {x} {y} 900"); time.sleep(.9)
 def tab(): s = control("status"); return s["tabs"][s["selected"]] if s["selected"] >= 0 else {}
 def loaded(url, seconds=40): return until(lambda: (t := tab()) and url in t["url"] and not t["loading"] and (t["title"] or t["problem"]) and t, seconds)
@@ -959,14 +963,14 @@ def groups():
     for _ in range(len(control("status")["tabs"])): control("close", index=0)
     for page in ("story", "again", "note"): control("open", url=f"{HOME}/{page}"); loaded(f"/{page}")
     of = lambda: {t["url"].rsplit("/", 1)[1]: t["group"] for t in control("status")["tabs"] if t["url"]}
-    tap("Tabs, "); check("Each tab shows its page", until(lambda: find("Second page") and control("status")["tabs"][-1]["pictured"], 10), [t["pictured"] for t in control("status")["tabs"]])
+    tap("Tabs, "); check("Each tab shows its page", until(lambda: all(t["pictured"] for t in control("status")["tabs"]), 10), [t["pictured"] for t in control("status")["tabs"]])
     tap("Group tabs", exact=True); check("Nothing can be grouped before tabs are chosen", find("Choose tabs to group")); tap("Second page"); tap("Twelve books"); check("It counts them", seen("2 selected"))
-    tap("Name the group", exact=True); shell("input text Winter%strip"); time.sleep(.5); check("The button stays above the keyboard", find("Group 2 tabs")); shot("GroupNamed"); keyboard_away(); tap("Plum", exact=True); tap("Group 2 tabs", exact=True)
+    field("Name the group"); shell("input text Winter%strip"); time.sleep(.5); check("The button stays above the keyboard", find("Group 2 tabs")); shot("GroupNamed"); keyboard_away(); tap("Plum", exact=True); tap("Group 2 tabs", exact=True)
     check("Both tabs are in the group", of() == {"story": "Winter trip", "again": "Winter trip", "note": ""}, of()); check("The list shows it once", seen("2 tabs in this group")); shot("Grouped"); inspect("Tabs with a group")
     tap("2 tabs in this group"); check("A group opens", seen("More for the group Winter trip") and find("Second page") and not find("Private, ")); shot("GroupOpen"); inspect("An open group")
     tap("New tab", exact=True); go(f"localhost:{PORT}/ask"); loaded("/ask"); check("A new tab there joins the group", of().get("ask") == "Winter trip", of())
     control("flush"); time.sleep(2); restart(); check("A restart keeps the group", of().get("ask") == "Winter trip" and of().get("note") == "", of())
-    tap("Tabs, "); tap("More for the group Winter trip"); tap("Change name or color"); tap("Name the group", exact=True); shell("input keyevent KEYCODE_MOVE_END; input keyevent --longpress 67 67 67 67"); shell("input text pack"); keyboard_away(); tap("Save", exact=True)
+    tap("Tabs, "); tap("More for the group Winter trip"); tap("Change name or color"); field("Name the group"); shell("input keyevent KEYCODE_MOVE_END; input keyevent --longpress 67 67 67 67"); shell("input text pack"); keyboard_away(); tap("Save", exact=True)
     check("Its name can be changed", of()["ask"] not in ("", "Winter trip") and of()["ask"].endswith("pack"), of())
     tap("More for the group"); tap("Take the tabs out"); check("It can be taken apart, and its tabs stay", set(of().values()) == {""} and len(of()) == 4, of())
     tap("Group tabs", exact=True); tap("Second page"); tap("Group 1 tab", exact=True); check("Without a name it gets a number", of()["again"] == "Group 1", of())

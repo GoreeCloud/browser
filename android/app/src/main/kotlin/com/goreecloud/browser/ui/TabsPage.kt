@@ -67,7 +67,7 @@ internal fun TabsPage(way: Way) {
         else Groups.cells(shown, { it.group }, b.groups.mapTo(HashSet()) { it.id })
     LaunchedEffect(group == null) { if (group == null) inside = null }
     DisposableEffect(private) { way.privateList = private; onDispose { way.privateList = false } }
-    DisposableEffect(Unit) { onDispose { b.dropPictures() } }
+    DisposableEffect(Unit) { b.looking = true; onDispose { b.looking = false; b.dropPictures() } }
     val c = if (private) Dark else look
     fun out() { if (picking != Picking.Nothing) done() else if (inside != null) inside = null else way.page() }
     BackHandler { out() }
@@ -161,10 +161,10 @@ private fun Dot(color: Int, size: Dp) = Box(Modifier.size(size).background(Group
 
 /** What the page looked like when someone last left it, or its first letter when it has not been on screen yet. */
 @Composable
-private fun Preview(way: Way, tab: Tab, modifier: Modifier, letter: Int = 34) {
+private fun Preview(way: Way, tab: Tab, modifier: Modifier, letter: Int = 34, lit: Boolean = false) {
     LaunchedEffect(tab.id, tab.thumb == null) { way.browser.loadPicture(tab) }
     val picture = tab.thumb
-    Box(modifier.background(look.pick), Alignment.Center) {
+    Box(modifier.background(if (lit) look.bg else look.pick), Alignment.Center) {
         if (picture != null) Image(picture, null, Modifier.fillMaxSize().alpha(if (tab.asleep) .86f else 1f), Alignment.TopCenter, ContentScale.Crop)
         else Say(Pages.site(tab.url).take(1).uppercase().ifEmpty { "•" }, size = letter.sp, color = look.link, weight = FontWeight.Bold)
     }
@@ -193,7 +193,7 @@ private fun TabCard(way: Way, tab: Tab, picking: Boolean, picked: Boolean, hold:
             if (!picking) Tap("x", "Close ${tab.name}", size = 18.dp) { b.close(listOf(tab)) }
             else Box(Modifier.padding(start = 6.dp, end = 11.dp).size(24.dp).then(if (picked) Modifier.background(Gold, CircleShape) else Modifier.border(2.dp, look.soft, CircleShape)), Alignment.Center) { if (picked) Glyph("check", Navy, 15.dp, weight = 3f) }
         }
-        Preview(way, tab, Modifier.padding(horizontal = 7.dp).fillMaxWidth().aspectRatio(1.38f).clip(RoundedCornerShape(14.dp)))
+        Preview(way, tab, Modifier.padding(horizontal = 7.dp).fillMaxWidth().aspectRatio(1.38f).clip(RoundedCornerShape(14.dp)), lit = lit)
         Say(state, Modifier.padding(13.dp, 6.dp, 8.dp, 9.dp), 12.5.sp, look.soft, lines = nameLines)
     }
 }
@@ -214,7 +214,7 @@ private fun GroupCard(way: Way, group: TabGroup, tabs: List<Tab>, onMore: () -> 
         }
         // Three pages and the number of tabs.
         Column(Modifier.padding(horizontal = 7.dp).fillMaxWidth().aspectRatio(1.38f), Arrangement.spacedBy(6.dp)) {
-            @Composable fun RowScope.small(tab: Tab?) { val m = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(11.dp)); if (tab == null) Box(m.background(look.bg)) else Box(m.clearAndSetSemantics { }) { Preview(way, tab, Modifier.fillMaxSize(), 18) } }
+            @Composable fun RowScope.small(tab: Tab?) { val m = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(11.dp)); if (tab == null) Box(m.background(look.bg)) else Box(m.clearAndSetSemantics { }) { Preview(way, tab, Modifier.fillMaxSize(), 18, here) } }
             Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) { small(tabs.getOrNull(0)); small(tabs.getOrNull(1)) }
             Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
                 small(tabs.getOrNull(2))

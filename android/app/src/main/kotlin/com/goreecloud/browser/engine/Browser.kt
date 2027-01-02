@@ -465,7 +465,7 @@ class Browser private constructor(val context: Context) {
      */
     private fun arrived(tab: Tab) {
         val url = tab.url
-        main.postDelayed({ if (tab.url == url && tab in tabs) stop(tab) }, 500)
+        main.postDelayed({ if (tab.url == url && tab in tabs) { stop(tab); if (tab === current && tab.problem == null) host?.snap() } }, 500)
     }
 
     private fun stop(tab: Tab) {
@@ -619,12 +619,15 @@ class Browser private constructor(val context: Context) {
         }
     }
 
-    /** A small picture for the tab list. Never saved for a private tab. */
+    /** Someone is looking at the pictures. Otherwise they stay on the shelf and take no memory. */
+    var looking = false
+
+    /** A small picture for Tabs. Never saved for a private tab. */
     fun picture(tab: Tab, shot: Bitmap) {
         // The top of the page, in the shape of a card on Tabs.
         val tall = minOf(shot.height, (shot.width / 1.38f).toInt())
         val small = Bitmap.createScaledBitmap(Bitmap.createBitmap(shot, 0, 0, shot.width, tall), 414, (414f * tall / shot.width).toInt().coerceAtLeast(1), true)
-        tab.thumb = small.asImageBitmap()
+        if (tab.private || looking) tab.thumb = small.asImageBitmap()
         if (!tab.private) shelf.write("t-${tab.id}") { ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray() }
     }
     fun loadPicture(tab: Tab) {
