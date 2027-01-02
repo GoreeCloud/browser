@@ -41,6 +41,13 @@ class Settings(context: Context) {
     var cleanOpen by switch("clean_open", true)
     var cleanShare by switch("clean_share", true)
     var skipBetween by switch("skip_between", true)
+    /** Cookie notices go, and Browser says no where a website offers that. */
+    var notices by switch("notices", true)
+    var noticesNo by switch("notices_no", true)
+    /** Newsletter pop-ups and “open in our app” go too. */
+    var nags by switch("nags", true)
+    /** Sites where notices are shown, each with the day that was chosen, one on each line. */
+    var noticeSites by words("notice_sites")
     /** GoreeCloud Labs: when Local copies was turned on, or 0. */
     var localSince by choice(saved.getLong("labs_local", 0L)) { putLong("labs_local", it) }
     var localStrict by switch("labs_local_strict", false)

@@ -39,7 +39,7 @@ import com.goreecloud.ui.material3.GoreeScreenshots
 import org.mozilla.geckoview.GeckoView
 import kotlin.math.roundToInt
 
-enum class Screen { Page, Tabs, Rewind, Downloads, Bookmarks, Settings, Ai, Screenshots, Help, Report, About, Licenses, Protection, Ads, Links, Labs, Local, Parts }
+enum class Screen { Page, Tabs, Rewind, Downloads, Bookmarks, Settings, Ai, Screenshots, Help, Report, About, Licenses, Protection, Ads, Links, Notices, Labs, Local, Parts }
 
 /** Where someone is among Browser's own pages, and what is open over them. */
 class Way(val browser: Browser, val screenshots: GoreeScreenshots) {
@@ -71,11 +71,13 @@ class Way(val browser: Browser, val screenshots: GoreeScreenshots) {
 
     fun to(next: Screen) { menu = false; typing = false; if (next == Screen.Tabs) snap(); screen = next }
     fun page() { screen = Screen.Page; typing = false; menu = false }
-    fun newTab(private: Boolean = false) = empty(private, false)
-    fun goHome() = empty(private = false, start = true)
-    private fun empty(private: Boolean, start: Boolean) {
+    /** A new tab can start inside a group of tabs. */
+    fun newTab(private: Boolean = false, group: String? = null) = empty(private, false, group)
+    fun goHome() = empty(private = false, start = true, group = null)
+    private fun empty(private: Boolean, start: Boolean, group: String?) {
         val now = browser.current
         if (now == null || now.url.isNotEmpty() || now.private != private) { snap(); from = now?.takeIf { it.url.isNotEmpty() }; browser.open(private = private) }
+        browser.current?.group = group
         home = start
         page()
     }
@@ -180,6 +182,7 @@ private fun Main(way: Way) {
             Screen.Protection -> ProtectionPage(way)
             Screen.Ads -> AdsPage(way)
             Screen.Links -> LinksPage(way)
+            Screen.Notices -> NoticesPage(way)
             Screen.Labs -> LabsPage(way)
             Screen.Local -> LocalPage(way)
             Screen.Parts -> PartsPage(way)
@@ -265,7 +268,7 @@ private fun PageArea(way: Way, tab: Tab?) {
             TopBar(way, tab, shown, Modifier.align(Alignment.TopCenter).graphicsLayer { translationY = -gone * (topTall + statusTall) })
             Box(Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = gone * barHeight }) {
                 if (finding) Box(Modifier.aboveButtons().onSizeChanged { barHeight = it.height }.navigationBarsPadding().imePadding().padding(start = 12.dp, end = 12.dp, bottom = 10.dp).widthIn(max = 560.dp)) { FindBar(way, tab) }
-                else if (!keys) Box(Modifier.aboveButtons().onSizeChanged { barHeight = it.height }) { NavBar(way, tab, Modifier.navPlace(), glass = !onPage) }
+                else if (!keys) Box(Modifier.aboveButtons().onSizeChanged { barHeight = it.height }) { NavBar(way, tab, Modifier.navPlace(), glass = !onPage, on = if (!onPage && tab?.private != true && way.home) "Home" else "") }
             }
             if (shown && onPage && problem == null && !finding && !keys && gone == 0f) Tip(way)
         }

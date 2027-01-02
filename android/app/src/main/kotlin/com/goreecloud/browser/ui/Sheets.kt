@@ -79,7 +79,7 @@ internal fun MenuSheet(way: Way) {
                 }
                 Spacer(Modifier.height(10.dp))
             }
-            Item("home", "Home") { way.goHome() }
+            Item("plus", "New Tab") { way.newTab() }
             Item("down", "Downloads", b.downloads.list.count { it.state == com.goreecloud.browser.engine.Download.Is.Running }.takeIf { it > 0 }?.let { "$it running" }.orEmpty()) { way.to(Screen.Downloads) }
             Item("star", "Bookmarks") { way.to(Screen.Bookmarks) }
             if (page) Item("desk", "Desktop site", if (tab.desktop) "On" else "Off") { away(); b.desktop(!tab.desktop) }

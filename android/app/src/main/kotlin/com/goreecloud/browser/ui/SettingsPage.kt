@@ -260,9 +260,9 @@ internal fun SettingsPage(way: Way) {
             Setting("forget everything clear delete history") { Opens("rewind", Tone.Blue, "Forget everything", "Clears Rewind and today’s trail") { sheet = "forget" } },
         )),
         Group("Privacy", "private data", listOf(
-            Setting("block trackers ads tracking protection ad blocker steven black oisd lists clean links") {
+            Setting("cookie notices banner consent pop-ups newsletter block trackers ads tracking protection ad blocker steven black oisd lists clean links") {
                 val n = b.protection.week().stopped
-                Opens("shield", Tone.Blue, "Protection", if (!s.blockTrackers) "Ads and trackers can load" else if (n == 0) "Ads, trackers and links" else "%,d stopped this week".format(n)) { way.to(Screen.Protection) }
+                Opens("shield", Tone.Blue, "Protection", if (!s.blockTrackers) "Ads and trackers can load" else if (n == 0) "Ads, trackers and cookie notices" else "%,d stopped this week".format(n)) { way.to(Screen.Protection) }
             },
             Setting("location gps permission where") { Flips("pin", Tone.Sky, "Location", if (s.askLocation) "Sites have to ask every time" else "Every site is told no", s.askLocation) { s.askLocation = it } },
             Setting("clear cookies leave sign out data last tab") {

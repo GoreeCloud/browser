@@ -43,6 +43,8 @@ class Choice(val id: String, val label: String, val chosen: Boolean, val off: Bo
 
 /** What only a screen can do. Null while no screen is open. */
 interface Host {
+    /** Takes a picture of the page on screen, for Tabs. */
+    fun snap()
     fun permissions(names: List<String>, done: (Boolean) -> Unit)
     fun files(types: Array<String>, several: Boolean, done: (List<Uri>) -> Unit)
     fun fullscreen(on: Boolean)

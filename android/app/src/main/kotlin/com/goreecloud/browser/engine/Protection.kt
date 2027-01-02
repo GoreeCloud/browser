@@ -157,7 +157,8 @@ class Protection(private val browser: Browser) {
     fun remove(list: BlockList) { settings.ownLists = settings.ownLists.lines().filter { BlockLists.own(it)?.id != list.id }.joinToString("\n"); states.remove(list.id); tell() }
 
     /** Sites where protection is off, and the day someone chose that. */
-    val free: List<Pair<String, Long>> get() = settings.freeSites.lines().mapNotNull { l -> l.split(' ').takeIf { it.size == 2 }?.let { (site, day) -> day.toLongOrNull()?.let { site to it } } }
+    val free: List<Pair<String, Long>> get() = dated(settings.freeSites)
+    private fun dated(text: String) = text.lines().mapNotNull { l -> l.split(' ').takeIf { it.size == 2 }?.let { (site, day) -> day.toLongOrNull()?.let { site to it } } }
     fun isFree(url: String) = Pages.site(url).let { site -> site in passing || free.any { it.first == site } }
     fun free(url: String, keep: Boolean) {
         val site = Pages.site(url)
@@ -170,6 +171,15 @@ class Protection(private val browser: Browser) {
         tell()
         browser.tabs.filter { it.session != null && Pages.site(it.url) == site }.forEach { mind(it); it.blocked.clear(); if (browser.ready && it.placed) it.session?.reload() }
     }
+    /** Sites that show their cookie notices and pop-ups, because someone asked for them there. */
+    val noticing: List<Pair<String, Long>> get() = dated(settings.noticeSites)
+    fun notices(url: String, show: Boolean) {
+        val site = Pages.site(url)
+        if (show && Address.hostOf(url) == null) return
+        val rest = noticing.filter { it.first != site }
+        settings.noticeSites = (if (show) rest + (site to today()) else rest).joinToString("\n") { "${it.first} ${it.second}" }
+        changed(site)
+    }
     /** The engine's own tracker lists follow the same choice for the site a tab is on. */
     fun mind(tab: Tab, url: String = tab.url) { tab.session?.settings?.useTrackingProtection = !isFree(url) }
 
@@ -179,6 +189,7 @@ class Protection(private val browser: Browser) {
         send(JSONObject().put("type", "rules").put("generation", ++rulesSent).put("on", settings.blockTrackers)
             .put("lists", JSONArray(lists.map { JSONObject().put("id", it.id).put("url", it.url).put("on", on(it)).put("inside", it.inside) }))
             .put("off", JSONArray(free.map { it.first } + passing)).put("clean", settings.cleanOpen).put("skip", settings.skipBetween)
+            .put("notices", JSONObject().put("hide", settings.notices).put("refuse", settings.noticesNo).put("others", settings.nags).put("off", JSONArray(noticing.map { it.first })))
             .put("local", settings.localSince > 0).put("strict", settings.localStrict))
     }
     private fun send(message: JSONObject) { runCatching { port?.postMessage(message) } }

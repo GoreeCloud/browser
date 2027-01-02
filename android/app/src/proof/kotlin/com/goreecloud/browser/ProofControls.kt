@@ -85,6 +85,8 @@ class ProofControls : ContentProvider() {
                 if (input.has("free")) free(input.getString("free"), keep = true)
                 if (input.has("guard")) guard(input.getString("guard"))
                 if (input.has("local")) { browser.settings.localSince = if (input.getBoolean("local")) System.currentTimeMillis() else 0L; tell() }
+                if (input.has("notices")) { browser.settings.notices = input.getBoolean("notices"); tell() }
+                if (input.has("show")) notices(input.getString("show"), show = true)
                 if (input.has("on")) { browser.settings.blockTrackers = input.getBoolean("on"); browser.apply(); tell() }
                 if (input.optBoolean("refresh")) refresh()
             }
@@ -105,7 +107,7 @@ class ProofControls : ContentProvider() {
                 JSONObject().put("space", it.space).put("url", it.url).put("title", it.title).put("live", it.session != null)
                     .put("placed", it.placed).put("loading", it.loading).put("secure", it.secure).put("private", it.private)
                     .put("problem", it.problem?.let { p -> "${p.title} ${p.detail}" } ?: "").put("history", it.live?.size ?: 0).put("form", it.form)
-                    .put("blocked", it.blocked.size)
+                    .put("blocked", it.blocked.size).put("group", browser.groups.find { g -> g.id == it.group }?.name ?: "").put("pictured", it.thumb != null)
             }))
     }
 
@@ -120,6 +122,8 @@ class ProofControls : ContentProvider() {
         browser.tabs.clear()
         pages.forEach { p -> browser.tabs.add(Tab(p.tab, false).apply { url = p.url; title = p.title; form = p.form }) }
         browser.selected = 0
+        browser.groups.clear()
+        browser.group(browser.tabs.filter { it.id == "s5" || it.id == "s6" }, "Winter trip", 0)
         fun ago(minutes: Int) = now - minutes * 1_000L
         browser.visits = listOf(Visit(ago(1), pages[0].title, pages[0].url), Visit(ago(20), pages[4].title, pages[4].url), Visit(ago(40), pages[1].title, pages[1].url), Visit(ago(60), pages[3].title, pages[3].url))
         browser.moments = listOf(
@@ -127,6 +131,7 @@ class ProofControls : ContentProvider() {
         ) + (1..6).map { Moment(now - DAY - it * 60_000L, false, "s2", pages) }
         val today = browser.protection.today()
         browser.protection.tally = com.goreecloud.browser.core.Tally(listOf(450, 620, 540, 910, 700, 760, 832).mapIndexed { i, n -> (today - 6 + i) to com.goreecloud.browser.core.Tally.Day(n, listOf(4, 6, 3, 9, 5, 7, 3)[i], listOf(18, 22, 15, 30, 21, 19, 18)[i]) }.toMap())
+        browser.settings.noticeSites = ""
         browser.settings.freeSites = "citybus.example ${today - 3}"
         browser.keepPlaces(listOf(Place("Harbor Library", "https://harborlibrary.example/"), Place("Overnight bread", "https://bread.example/"), Place("Bus 14 times", "https://citybus.example/"), Place("Winter bird count", "https://birdcount.example/")))
         browser.bookmarks.clear()

@@ -40,6 +40,20 @@ browser.webRequest.onBeforeRequest.addListener(d => {
   return { redirectUrl: v.part ? mine + "parts/" + v.part : v.to };
 }, everything, ["blocking"]);
 
+// ---- Cookie notices: each page asks what it may take away, and a frame asks for the page around it
+
+const tops = new Map(); // tab -> the page someone sees there
+browser.runtime.onMessage.addListener((m, who) => {
+  const tab = who.tab?.id;
+  if (who.id !== browser.runtime.id || tab === undefined) return undefined;
+  if (who.frameId === 0) tops.set(tab, Shield.host(who.url || ""));
+  if (m?.type === "notices") return Promise.resolve(connected ? shield.quiet(tops.get(tab)) : null);
+  // Only a frame that found a notice says this. The page around it then hides the box it came in.
+  if (m?.type === "framed") browser.tabs.sendMessage(tab, { type: "hideFramed" }, { frameId: 0 }).catch(() => {});
+  return undefined;
+});
+browser.tabs.onRemoved.addListener(tab => tops.delete(tab));
+
 // ---- Lists
 
 function use() {
@@ -94,7 +108,7 @@ app.onMessage.addListener(m => {
   if (m.type === "rules") queue(async () => {
     if (!connected) return;
     wanted = m.lists; shield.on = m.on; shield.off = new Set(m.off); shield.clean = m.clean; shield.skip = m.skip;
-    shield.local = m.local; shield.strict = m.strict;
+    shield.local = m.local; shield.strict = m.strict; shield.notices = m.notices || null;
     if (m.local && !shield.makers.size) {
       const all = await (await fetch(mine + "parts/parts.json")).json();
       const parts = {}; for (const p of all.parts) for (const a of p.at) parts[a] = p.file;

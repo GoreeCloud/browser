@@ -79,13 +79,14 @@ test("the lists inside are whole, in order, and stop the best known names", () =
 
 test("engine requests require startup rules and a live native connection", async () => {
   const vm = require("node:vm"), messages = [];
-  let request, receive, finish, fail, disconnect;
+  let request, receive, finish, fail, disconnect, asked, sent = [];
   const app = { postMessage: m => messages.push(m), onMessage: { addListener: fn => { receive = fn; } }, onDisconnect: { addListener: fn => { disconnect = fn; } } };
   const mine = "moz-extension://fixture/";
   vm.runInNewContext(fs.readFileSync(path.join(inside, "background.js"), "utf8"), {
     Shield, Lists, Float64Array, Set, Map, Promise, URL,
     browser: {
-      runtime: { getURL: () => mine, connectNative: () => app },
+      runtime: { id: "shield", getURL: () => mine, connectNative: () => app, onMessage: { addListener: fn => { asked = fn; } } },
+      tabs: { sendMessage: async (...m) => { sent.push(m); }, onRemoved: { addListener: () => {} } },
       webRequest: { onBeforeRequest: { addListener: fn => { request = fn; } } },
       storage: { local: { get: async () => ({}), remove: async () => {} } }
     },
@@ -111,9 +112,18 @@ test("engine requests require startup rules and a live native connection", async
   assert.equal(request(ad).cancel, true, "blocked address stays blocked");
   assert.equal(request({ ...ad, url: "https://assets.test/control.js" }).cancel, undefined, "control asset is allowed before disconnect");
   assert.equal(request({ ...page, incognito: true }).cancel, undefined, "private control page is allowed before disconnect");
+  const top = { id: "shield", tab: { id: 7 }, frameId: 0, url: page.url }, frame = { ...top, frameId: 3, url: "https://notice.test/" };
+  receive({ ...rules, generation: 2, notices: { hide: true, refuse: true, others: true, off: ["shown.test"] } }); await flush(); finish({ arrayBuffer: async () => made(sample).buffer }); await flush();
+  assert.equal((await asked({ type: "notices" }, top)).refuse, true, "a page hears what it may take away");
+  assert.equal((await asked({ type: "notices" }, frame)).hide, true, "and so does a frame inside it");
+  assert.equal(await asked({ type: "notices" }, { ...top, url: "https://www.shown.test/" }), null, "a site that shows its notices");
+  assert.equal(await asked({ type: "notices" }, frame), null, "a frame follows the page around it");
+  assert.equal(asked({ type: "notices" }, { ...top, id: "someone else" }), undefined, "strangers hear nothing");
+  asked({ type: "framed" }, frame); assert.deepEqual(JSON.parse(JSON.stringify(sent)), [[7, { type: "hideFramed" }, { frameId: 0 }]]);
   assert.equal(typeof disconnect, "function", "native port lifetime is observed");
   receive({ ...rules, generation: 3, lists: [{ id: "pending", on: true, inside: true }] }); await flush();
   disconnect();
+  assert.equal(await asked({ type: "notices" }, top), null, "nothing is taken away while protection is gone");
   assert.equal(request(page).cancel, true, "formerly allowed main page denied after disconnect");
   assert.equal(request({ ...ad, url: "https://assets.test/control.js" }).cancel, true, "formerly allowed asset denied after disconnect");
   assert.equal(request({ ...page, incognito: true }).cancel, true, "private page denied after disconnect");

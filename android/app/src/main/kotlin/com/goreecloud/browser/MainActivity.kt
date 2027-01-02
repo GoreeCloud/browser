@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity(), Host {
         picked?.invoke(emptyList()); picked = done
         runCatching { if (several) pickSeveral.launch(types) else pickOne.launch(types) }.onFailure { picked = null; done(emptyList()) }
     }
+    override fun snap() { if (way.screen == Screen.Page) way.snap() }
     override fun fullscreen(on: Boolean) {
         val bars = WindowCompat.getInsetsController(window, window.decorView)
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

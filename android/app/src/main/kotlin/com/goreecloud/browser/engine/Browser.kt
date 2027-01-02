@@ -51,6 +51,8 @@ class Tab(val id: String, val private: Boolean, val space: String = Options.HOME
     var canGoForward by mutableStateOf(false)
     var desktop by mutableStateOf(false)
     var form by mutableStateOf(false)
+    /** The group this tab is in, or null. */
+    var group by mutableStateOf<String?>(null)
     var thumb by mutableStateOf<ImageBitmap?>(null)
     val blocked = mutableStateListOf<String>()
     /** Something of the page is on screen. */
@@ -76,6 +78,7 @@ class Browser private constructor(val context: Context) {
     val current get() = tabs.getOrNull(selected)
     val asks = mutableStateListOf<Ask>()
     val bookmarks = mutableStateListOf<Bookmark>()
+    val groups = mutableStateListOf<TabGroup>()
     /** The arms of the signpost on New Tab. */
     val places = mutableStateListOf<Place>()
     var visits by mutableStateOf(emptyList<Visit>())
@@ -179,11 +182,11 @@ class Browser private constructor(val context: Context) {
 
     // ---- Tabs
 
-    fun open(address: String = "", space: String = Options.HOME, select: Boolean = true, private: Boolean = false): Tab {
+    fun open(address: String = "", space: String = Options.HOME, select: Boolean = true, private: Boolean = false, group: String? = null): Tab {
         require(options.spaces.has(space)) { "No such Space" }
         // One empty tab is enough.
         if (address.isEmpty()) tabs.indexOfFirst { it.url.isEmpty() && it.private == private }.takeIf { it >= 0 }?.let { select(it); return tabs[it] }
-        val tab = Tab(UUID.randomUUID().toString(), private, space).also { it.url = address }
+        val tab = Tab(UUID.randomUUID().toString(), private, space).also { it.url = address; it.group = group }
         tabs.add(tab)
         if (select) select(tabs.lastIndex) else { wake(tab); changed() }
         return tab
@@ -194,7 +197,7 @@ class Browser private constructor(val context: Context) {
         val tab = current ?: return Unit.also { open(address) }
         if (requests.interrupted && tab.url.isNotEmpty()) {
             // Keep the current document and its form intact. Retry only the intended address.
-            open(address, tab.space, private = tab.private)
+            open(address, tab.space, private = tab.private, group = tab.group)
             return
         }
         tab.problem = null
@@ -240,12 +243,32 @@ class Browser private constructor(val context: Context) {
             if (!tab.private) shelf.remove("t-${tab.id}")
         }
         tabs.removeAll(gone.toSet())
+        tidyGroups()
         selected = -1
         if (tabs.isEmpty()) {
             if (settings.cookies == CookieChoice.WhenTabsClose) clearSites()
             changed()
         } else if (stay != null) select(tabs.indexOf(stay)) else select(near.coerceIn(0, tabs.lastIndex))
     }
+
+    // ---- Groups of tabs
+
+    /** Puts tabs together under a name. The name stays on this phone, encrypted like the tabs. */
+    fun group(members: List<Tab>, name: String, color: Int) {
+        if (members.isEmpty()) return
+        val made = TabGroup(UUID.randomUUID().toString(), Groups.name(name, groups), color.coerceIn(Groups.COLORS.indices))
+        groups.add(made)
+        members.forEach { it.group = made.id }
+        tidyGroups(); changed()
+    }
+    fun rename(id: String, name: String, color: Int) {
+        val at = groups.indexOfFirst { it.id == id }
+        if (at >= 0) groups[at] = TabGroup(id, Groups.name(name.ifBlank { groups[at].name }, groups), color.coerceIn(Groups.COLORS.indices))
+        changed()
+    }
+    fun ungroup(id: String) { tabs.forEach { if (it.group == id) it.group = null }; tidyGroups(); changed() }
+    /** A group without tabs is gone. */
+    private fun tidyGroups() { groups.removeAll { g -> tabs.none { it.group == g.id } } }
 
     fun reload() {
         if (protection.startupFailed) protection.retryStartup()
@@ -355,7 +378,7 @@ class Browser private constructor(val context: Context) {
 
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
                 // A new window becomes a tab in the same Space.
-                if (ready && session === tab.session && tab.placed && Pages.allowed(uri)) open(uri, tab.space, private = tab.private)
+                if (ready && session === tab.session && tab.placed && Pages.allowed(uri)) open(uri, tab.space, private = tab.private, group = tab.group)
                 return null
             }
 
@@ -442,7 +465,7 @@ class Browser private constructor(val context: Context) {
      */
     private fun arrived(tab: Tab) {
         val url = tab.url
-        main.postDelayed({ if (tab.url == url && tab in tabs) stop(tab) }, 500)
+        main.postDelayed({ if (tab.url == url && tab in tabs) { stop(tab); if (tab === current && tab.problem == null) host?.snap() } }, 500)
     }
 
     private fun stop(tab: Tab) {
@@ -596,17 +619,24 @@ class Browser private constructor(val context: Context) {
         }
     }
 
-    /** A small picture for the tab list. Never saved for a private tab. */
+    /** Someone is looking at the pictures. Otherwise they stay on the shelf and take no memory. */
+    var looking = false
+
+    /** A small picture for Tabs. Never saved for a private tab. */
     fun picture(tab: Tab, shot: Bitmap) {
-        val side = minOf(shot.width, shot.height)
-        val small = Bitmap.createScaledBitmap(Bitmap.createBitmap(shot, 0, 0, side, side), 168, 168, true)
-        tab.thumb = small.asImageBitmap()
+        // The top of the page, in the shape of a card on Tabs.
+        val tall = minOf(shot.height, (shot.width / 1.38f).toInt())
+        val small = Bitmap.createScaledBitmap(Bitmap.createBitmap(shot, 0, 0, shot.width, tall), 414, (414f * tall / shot.width).toInt().coerceAtLeast(1), true)
+        if (tab.private || looking) tab.thumb = small.asImageBitmap()
         if (!tab.private) shelf.write("t-${tab.id}") { ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray() }
     }
     fun loadPicture(tab: Tab) {
         if (tab.thumb != null || tab.private) return
         shelf.run { shelf.read("t-${tab.id}")?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size) }?.let { b -> main.post { tab.thumb = b.asImageBitmap() } } }
     }
+
+    /** Nobody looks at the pictures any more, so they leave the memory. Those of private tabs exist nowhere else. */
+    fun dropPictures() { tabs.forEach { if (!it.private) it.thumb = null } }
 
     // ---- Remembering tabs
 
@@ -619,10 +649,12 @@ class Browser private constructor(val context: Context) {
         val list = JSONArray(kept.map {
             JSONObject().put("id", it.id).put("space", it.space).put("url", it.url).put("title", it.title)
                 .put("retryProtection", it.problem === Problem.protection)
-                .put("state", it.state).put("form", it.form).put("desktop", it.desktop)
+                .put("state", it.state).put("form", it.form).put("desktop", it.desktop).put("group", it.group)
         })
+        // A group of private tabs is never written down.
+        val named = Groups.write(groups.filter { g -> kept.any { it.group == g.id } })
         val index = kept.indexOf(current).takeIf { it >= 0 } ?: kept.lastIndex
-        shelf.write(TABS) { JSONObject().put("selected", index).put("tabs", list).toString().toByteArray() }
+        shelf.write(TABS) { JSONObject().put("selected", index).put("groups", named).put("tabs", list).toString().toByteArray() }
     }
 
     private fun read() {
@@ -632,15 +664,18 @@ class Browser private constructor(val context: Context) {
         load(VISITS, Trail::read)?.let { visits = it }
         load(MOMENTS, Moments::read)?.let { moments = it }
         load(TABS, ::JSONObject)?.let { saved ->
+            groups.addAll(Groups.read(saved.optJSONArray("groups")))
             saved.getJSONArray("tabs").objects().forEach { json ->
                 val space = json.optString("space", Options.HOME)
                 if (options.spaces.has(space)) tabs.add(Tab(json.getString("id"), false, space).also {
                     it.url = json.getString("url"); it.title = json.optString("title"); it.state = json.optString("state").ifEmpty { null }
                     if (json.optBoolean("retryProtection")) it.problem = Problem.protection
                     it.form = json.optBoolean("form"); it.desktop = json.optBoolean("desktop")
+                    it.group = json.optString("group").takeIf { id -> groups.any { g -> g.id == id } }
                 })
             }
             selected = saved.optInt("selected", -1).coerceIn(-1, tabs.lastIndex)
+            tidyGroups()
         }
     }
 
