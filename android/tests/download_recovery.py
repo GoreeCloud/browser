@@ -182,7 +182,7 @@ def gone():
     pause(f)
     row = f.rows()[0][0]
     path = ui.map_path(True)
-    said = ui.shell(f"content delete --uri 'content://media/external/downloads/{row}?includePending=1' 2>&1").strip()
+    said = ui.shell(f"su 2000 content delete --uri 'content://media/external/downloads/{row}?includePending=1' 2>&1").strip()  # Android 16 knows no app for root.
     if f.rows():
         print("INFO content delete left the row.", said[:300], flush=True)
         ui.shell(f"rm '{path}'")  # Through shared storage, which takes the row along.

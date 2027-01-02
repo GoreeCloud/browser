@@ -105,7 +105,9 @@ class Downloads(private val browser: Browser) {
      * list, so a sudden stop leaves its file behind, hidden but there. Finished files and other apps' files are never touched.
      */
     private fun tidy() {
-        val start = System.currentTimeMillis() / 1000 - 1
+        // Up to and with this second. Browser has only just started and cannot have a download of its own yet, but the
+        // one that was cut off may have begun a moment ago.
+        val start = System.currentTimeMillis() / 1000 + 1
         workers.execute {
             // Only how many and which kind of error, never a name or an address.
             fun note(what: String) = android.util.Log.i("Browser", "Leftovers: $what")
