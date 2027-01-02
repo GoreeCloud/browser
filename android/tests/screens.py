@@ -343,14 +343,24 @@ def questions():
     shell(f"input tap {link.box[0] + 200} {link.box[1] + int(120 * DENSITY)}"); check("A list opens as a sheet", seen("Pick one")); tap("Long", exact=True); check("The choice arrives", until(lambda: tab()["title"] == "chose Long", 8), tab()["title"])
 
 
-def map_bytes(pending):
-    """Read exactly one file belonging to this emulator run, never an older copy."""
+def map_path(pending):
+    """Where Android keeps the one file of this run. Before Android 11 an unfinished file has no name of its own."""
     if not args.serial.startswith("emulator-") or shell("getprop ro.kernel.qemu").strip() != "1":
         raise RuntimeError("Download fixtures require an emulator")
     if not re.fullmatch(r"Cedar [0-9a-f]{10}\.bin", MAP_NAME):
         raise RuntimeError("Unexpected fixture name")
-    name = (".pending-*-" if pending else "") + f"'{MAP_NAME}'"
-    command = f'set -- /sdcard/Download/{name}; [ "$#" = 1 ] && [ -f "$1" ] && [ ! -L "$1" ] && cat "$1"'
+    found = shell("content query --uri 'content://media/external/downloads?includePending=1' --projection _data "
+                  f"""--where "is_pending={int(pending)} AND _data LIKE '%{MAP_NAME}'" """).strip()
+    row = re.fullmatch(rf"Row: 0 _data=/storage/emulated/0/Download/((?:\.pending-[0-9]+-)?{re.escape(MAP_NAME)})", found)
+    if not row or (row[1] != MAP_NAME and not pending):
+        raise RuntimeError("Expected one fixture file")
+    return f"/sdcard/Download/{row[1]}"
+
+
+def map_bytes(pending):
+    """Read exactly one file belonging to this emulator run, never an older copy."""
+    path = map_path(pending)
+    command = f"[ -f '{path}' ] && [ ! -L '{path}' ] && cat '{path}'"
     result = subprocess.run(["adb", "-s", args.serial, "exec-out", command], capture_output=True, timeout=20)
     if result.returncode or result.stderr or not result.stdout:
         raise RuntimeError("Could not read one fixture file")

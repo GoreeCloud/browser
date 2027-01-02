@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**2027-01-02 — Download checks on Android 10 and 16**
+
+- GitHub now interrupts downloads on both versions for every change. Android 10 is the oldest version Browser supports.
+- A private download that was cut off within two seconds of its start is removed at the next start too, not one start later.
+
 **2027-01-01 — Android protection start and private leftovers**
 
 - Twelve seconds on Home without opening a page no longer count as a failure. Before, the next page briefly said “Protection isn't ready” although nothing was wrong. There is no alarm on Home now.
@@ -124,6 +129,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.25 |
+| Internal document revision | rev.27 |
 | External document version | 1.0.0 |
-| Last edited | 2027-01-02T07:21:07+00:00 |
+| Last edited | 2027-01-02T13:15:12+00:00 |

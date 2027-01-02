@@ -112,7 +112,7 @@ def damaged():
     require(ui.until(lambda: ui.control("status")["publicationHeld"] == "before", 90), "Held before publication")
     row = f.rows()[0][0]
     f.stop()
-    ui.shell(f"""f=$(ls /sdcard/Download/.pending-*-"{ui.MAP_NAME}") && truncate -s 1000000 "$f" """)
+    ui.shell(f"truncate -s 1000000 '{ui.map_path(True)}'")
     require(len(ui.map_bytes(True)) == 1_000_000, "The pending file was shortened")
     ui.restart()
     time.sleep(3)
@@ -164,7 +164,7 @@ def changed():
     f.start()
     offset = pause(f)
     row = f.rows()[0][0]
-    ui.shell(f"""f=$(ls /sdcard/Download/.pending-*-"{ui.MAP_NAME}") && truncate -s {offset - 1000} "$f" """)
+    ui.shell(f"truncate -s {offset - 1000} '{ui.map_path(True)}'")
     require(len(ui.map_bytes(True)) == offset - 1000, "The paused file was shortened")
     ui.slow["wait"] = .01
     f.press("Resume")
@@ -181,7 +181,11 @@ def gone():
     f.start()
     pause(f)
     row = f.rows()[0][0]
-    ui.shell(f"content delete --uri content://media/external/downloads/{row}")
+    path = ui.map_path(True)
+    said = ui.shell(f"su 2000 content delete --uri 'content://media/external/downloads/{row}?includePending=1' 2>&1").strip()  # Android 16 knows no app for root.
+    if f.rows():
+        print("INFO content delete left the row.", said[:300], flush=True)
+        ui.shell(f"rm '{path}'")  # Through shared storage, which takes the row along.
     require(f.rows() == [], "The pending file is gone")
     ui.slow["wait"] = .01
     f.press("Resume")
@@ -200,7 +204,7 @@ def missing():
     row = f.rows()[0][0]
     f.stop()
     # Below the shared storage layer, because deleting through it also removes the row.
-    ui.shell(f"""su 0 sh -c 'rm /data/media/0/Download/.pending-*-"{ui.MAP_NAME}"'""")
+    ui.shell(f"""su 0 sh -c 'rm "{ui.map_path(True).replace("/sdcard", "/data/media/0")}"'""")
     left = ui.shell(f"""su 0 sh -c 'ls /data/media/0/Download/ | grep -c {f.token}'""").strip()
     require(left == "0" and f.rows() == [(row, True)], "Only the row is left")
     ui.restart()
@@ -230,12 +234,19 @@ def private():
     f.stop()
     require(len(f.rows()) == 1, "The stop leaves it behind")
     ui.restart()
-    require(ui.until(lambda: f.rows() == [], 20), "The next start removes it")
+    cleared = ui.until(lambda: f.rows() == [], 20)
+    if not cleared:
+        print("INFO", ui.shell("logcat -d -s Browser:I").splitlines()[-8:], flush=True)
+        print("INFO", ui.shell("content query --uri 'content://media/external/downloads?includePending=1' "
+                               "--projection _id:is_pending:owner_package_name:date_added:is_trashed:volume_name "
+                               f"""--where "_data LIKE '%{f.token}%'" """).strip(), ui.shell("date +%s").strip(), flush=True)
+    require(cleared, "The next start removes it")
     require(not f.state(), "The list does not know it")
     ui.MAP_NAME = name
     require(kept.rows() == [(row, True)] and ui.map_bytes(True) == EXPECTED[:offset] and kept.state()["done"] == offset, "The ordinary download is untouched")
     require(others() == 1, "So is the other app's file")
-    ui.shell(f"""content delete --uri content://media/external/downloads --where "_display_name='{other}'" """)
+    ui.shell(f"""content delete --uri 'content://media/external/downloads?includePending=1' --where "_display_name='{other}'" """)
+    require(others() == 0, "The other app's file is cleared away")
 
 
 CASES = {"after": lambda: publication("after"), "before": lambda: publication("before"), "damaged": damaged,
