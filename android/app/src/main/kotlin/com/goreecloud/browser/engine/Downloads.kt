@@ -107,10 +107,19 @@ class Downloads(private val browser: Browser) {
     private fun tidy() {
         val start = System.currentTimeMillis() / 1000 - 1
         workers.execute {
-            val left = runCatching { strays(start) }.getOrDefault(emptyList())
+            // Only how many and which kind of error, never a name or an address.
+            fun note(what: String) = android.util.Log.i("Browser", "Leftovers: $what")
+            val left = runCatching { strays(start) }.onFailure { note("not read, ${it.javaClass.simpleName}") }.getOrDefault(emptyList())
             if (left.isNotEmpty()) main.post {
                 val known = list.mapNotNull { it.file }.toSet()
-                workers.execute { left.filter { it !in known }.forEach { uri -> runCatching { if (row(uri) == Row.Pending) context.contentResolver.delete(uri, null, null) } } }
+                workers.execute {
+                    val lost = left.filter { it !in known }
+                    val gone = lost.count { uri ->
+                        runCatching { row(uri) == Row.Pending && context.contentResolver.delete(uri, null, null) > 0 }
+                            .onFailure { note("not removed, ${it.javaClass.simpleName}") }.getOrDefault(false)
+                    }
+                    if (lost.isNotEmpty()) note("$gone of ${lost.size} removed")
+                }
             }
         }
     }

@@ -181,7 +181,11 @@ def gone():
     f.start()
     pause(f)
     row = f.rows()[0][0]
-    ui.shell(f"content delete --uri 'content://media/external/downloads/{row}?includePending=1'")
+    path = ui.map_path(True)
+    said = ui.shell(f"content delete --uri 'content://media/external/downloads/{row}?includePending=1' 2>&1").strip()
+    if f.rows():
+        print("INFO content delete left the row.", said[:300], flush=True)
+        ui.shell(f"rm '{path}'")  # Through shared storage, which takes the row along.
     require(f.rows() == [], "The pending file is gone")
     ui.slow["wait"] = .01
     f.press("Resume")
@@ -230,7 +234,13 @@ def private():
     f.stop()
     require(len(f.rows()) == 1, "The stop leaves it behind")
     ui.restart()
-    require(ui.until(lambda: f.rows() == [], 20), "The next start removes it")
+    cleared = ui.until(lambda: f.rows() == [], 20)
+    if not cleared:
+        print("INFO", ui.shell("logcat -d -s Browser:I").splitlines()[-8:], flush=True)
+        print("INFO", ui.shell("content query --uri 'content://media/external/downloads?includePending=1' "
+                               "--projection _id:is_pending:owner_package_name:date_added:is_trashed:volume_name "
+                               f"""--where "_data LIKE '%{f.token}%'" """).strip(), ui.shell("date +%s").strip(), flush=True)
+    require(cleared, "The next start removes it")
     require(not f.state(), "The list does not know it")
     ui.MAP_NAME = name
     require(kept.rows() == [(row, True)] and ui.map_bytes(True) == EXPECTED[:offset] and kept.state()["done"] == offset, "The ordinary download is untouched")
