@@ -6,6 +6,7 @@
 
 - Twelve seconds on Home without opening a page no longer count as a failure. Before, the next page briefly said “Protection isn't ready” although nothing was wrong. There is no alarm on Home now.
 - Protection gets ready at the first touch instead of at the first page, so the first page waits less.
+- “Report a security flaw” opens the private form of GoreeCloud Support, like in every GoreeCloud product.
 - A private download that was cut off by a sudden stop no longer leaves a hidden file on the phone. The next start removes it. Older leftovers of this kind go too.
 
 **2027-01-01 — Notices for the built-in protection**
@@ -123,6 +124,6 @@
 | Document control | Value |
 | --- | --- |
 | Status | Android 0.1 in testing |
-| Internal document revision | rev.24 |
+| Internal document revision | rev.25 |
 | External document version | 1.0.0 |
-| Last edited | 2027-01-02T02:34:43+00:00 |
+| Last edited | 2027-01-02T07:21:07+00:00 |
